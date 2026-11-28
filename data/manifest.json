@@ -1,0 +1,114 @@
+{
+  "gpqa": {
+    "source": "huggingface:Idavidrein/gpqa",
+    "raw_dir": "data/raw/gpqa",
+    "raw_bytes": 8709190,
+    "raw_files": 6,
+    "normalized": {
+      "data/gpqa/gpqa_diamond.jsonl": {
+        "rows": 198,
+        "bytes": 217155
+      },
+      "data/gpqa/gpqa_main.jsonl": {
+        "rows": 448,
+        "bytes": 505418
+      },
+      "data/gpqa/gpqa_extended.jsonl": {
+        "rows": 546,
+        "bytes": 681015
+      }
+    }
+  },
+  "hotpotqa": {
+    "source": "huggingface:hotpotqa/hotpot_qa",
+    "raw_dir": "data/raw/hotpotqa",
+    "raw_bytes": 746635873,
+    "raw_files": 8,
+    "normalized": {
+      "data/hotpotqa/distractor_train.jsonl": {
+        "rows": 90447,
+        "bytes": 584469639
+      },
+      "data/hotpotqa/distractor_validation.jsonl": {
+        "rows": 7405,
+        "bytes": 48287353
+      },
+      "data/hotpotqa/fullwiki_validation.jsonl": {
+        "rows": 7405,
+        "bytes": 49421314
+      },
+      "data/hotpotqa/fullwiki_test.jsonl": {
+        "rows": 7405,
+        "bytes": 48630282
+      }
+    }
+  },
+  "morehopqa": {
+    "source": "huggingface:alabnii/morehopqa",
+    "raw_dir": "data/raw/morehopqa",
+    "raw_bytes": 14243855,
+    "raw_files": 7,
+    "normalized": {
+      "data/morehopqa/verified.jsonl": {
+        "rows": 1118,
+        "bytes": 3098170
+      },
+      "data/morehopqa/unverified.jsonl": {
+        "rows": 2502,
+        "bytes": 6446685
+      }
+    }
+  },
+  "hybridqa": {
+    "source": "github questions + huggingface table zip",
+    "raw_dir": "data/raw/hybridqa",
+    "raw_bytes": 217436855,
+    "raw_files": 4,
+    "normalized": {
+      "data/hybridqa/train.jsonl": {
+        "rows": 62682,
+        "bytes": 2029704160
+      },
+      "data/hybridqa/validation.jsonl": {
+        "rows": 3466,
+        "bytes": 111307629
+      },
+      "data/hybridqa/test.jsonl": {
+        "rows": 3463,
+        "bytes": 108452609
+      }
+    }
+  },
+  "crosswords": {
+    "source": "github:princeton-nlp/tree-of-thought-llm",
+    "raw_dir": "data/raw/crosswords",
+    "raw_bytes": 152086,
+    "raw_files": 2,
+    "normalized": {
+      "data/crosswords/all.jsonl": {
+        "rows": 156,
+        "bytes": 170504
+      },
+      "data/crosswords/tot_test.jsonl": {
+        "rows": 20,
+        "bytes": 21904
+      }
+    }
+  },
+  "game24": {
+    "source": "github:princeton-nlp/tree-of-thought-llm",
+    "raw_dir": "data/raw/game24",
+    "raw_bytes": 48235,
+    "raw_files": 1,
+    "normalized": {
+      "data/game24/all.jsonl": {
+        "rows": 1362,
+        "bytes": 269948
+      },
+      "data/game24/tot_test.jsonl": {
+        "rows": 100,
+        "bytes": 19661
+      }
+    }
+  }
+}

@@ -31,6 +31,9 @@ htmlcov/
 # Model weights
 models/
 
+# Runtime metrics written by backend/core/observability
+backend/core/logging/*.jsonl
+
 # Downloads, temporary files, logs and backups
 *.part
 *.ytdl

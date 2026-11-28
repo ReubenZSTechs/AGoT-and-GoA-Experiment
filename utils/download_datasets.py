@@ -34,7 +34,6 @@ import ast
 import csv
 import functools
 import hashlib
-import io
 import json
 import os
 import random
@@ -48,7 +47,7 @@ from typing import Callable, Iterable, Iterator
 from huggingface_hub import snapshot_download
 
 # Sources
-GPQA_HF = "Idavidrein/gpqa"                    # gated
+GPQA_HF = "Idavidrein/gpqa"
 GPQA_ZIP = "https://raw.githubusercontent.com/idavidrein/gpqa/main/dataset.zip"
 GPQA_ZIP_PASSWORD = b"deserted-untie-orchid"
 GPQA_QUESTION_FILES = ["gpqa_diamond", "gpqa_main", "gpqa_extended"]
@@ -110,8 +109,7 @@ def http_download(url: str, dest: Path, timeout: int = 600) -> Path:
 
 
 def hf_snapshot(repo: str, dest: Path, token=None, revision=None, allow=None) -> Path:
-    snapshot_download(repo_id=repo, repo_type="dataset", local_dir=str(dest),
-                      token=token, revision=revision, allow_patterns=allow)
+    snapshot_download(repo_id=repo, repo_type="dataset", local_dir=str(dest), token=token, revision=revision, allow_patterns=allow)
     return dest
 
 
@@ -157,6 +155,7 @@ def write_split(rows: Iterable[dict], path: Path, sample: int, seed: int) -> dic
     """Stream rows to JSONL; reservoir-sample `sample` rows into <split>.sample<N>.jsonl."""
     path.parent.mkdir(parents=True, exist_ok=True)
     rng, reservoir, n = random.Random(seed), [], 0
+
     with path.open("w", encoding="utf-8") as f:
         for r in rows:
             line = json.dumps(r, ensure_ascii=False)
@@ -183,9 +182,7 @@ def iter_parquet(path: Path, batch_size: int = 1000) -> Iterator[dict]:
         yield from batch.to_pylist()
 
 
-# ----------------------------------------------------------------------------
 # GPQA
-# ----------------------------------------------------------------------------
 def raw_gpqa(d: Path, args) -> str:
     def from_hf():
         hf_snapshot(GPQA_HF, d, token=args.hf_token, allow=["*.csv", "*.txt", "*.md"])
@@ -209,20 +206,23 @@ def norm_gpqa(d: Path) -> dict[str, Iterable[dict]]:
                 rid = r.get("Record ID") or f"{cfg}-{i}"
                 correct = r["Correct Answer"].strip()
                 choices = [correct] + [r[f"Incorrect Answer {k}"].strip() for k in (1, 2, 3)]
+
                 random.Random(int(hashlib.md5(rid.encode()).hexdigest(), 16)).shuffle(choices)
+
                 q = r["Question"].strip() + "\n\n" + "\n".join(
                     f"({l}) {c}" for l, c in zip("ABCD", choices))
+                
                 yield {"id": rid, "dataset": "gpqa", "question": q,
                        "answer": "ABCD"[choices.index(correct)], "context": None,
                        "meta": {"config": cfg, "choices": choices, "correct_text": correct,
                                 "domain": r.get("High-level domain"),
                                 "subdomain": r.get("Subdomain")}}
+                
     return {cfg: rows(cfg) for cfg in GPQA_QUESTION_FILES if (d / f"{cfg}.csv").exists()}
 
 
-# ----------------------------------------------------------------------------
+
 # HotPotQA  (distractor: train/validation; fullwiki: train/validation/test)
-# ----------------------------------------------------------------------------
 def raw_hotpot(d: Path, args) -> str:
     def from_hf():
         hf_snapshot(HOTPOT_HF, d / "hf", allow=["*.parquet", "README.md"])
@@ -270,9 +270,8 @@ def norm_hotpot(d: Path) -> dict[str, Iterable[dict]]:
     return out
 
 
-# ----------------------------------------------------------------------------
-# MoreHopQA  (the HF parquet has empty context paragraphs -> use the raw JSON)
-# ----------------------------------------------------------------------------
+
+# MoreHopQA
 def raw_morehop(d: Path, args) -> str:
     def from_hf():
         hf_snapshot(MOREHOP_HF, d)
@@ -303,9 +302,8 @@ def norm_morehop(d: Path) -> dict[str, Iterable[dict]]:
     return {s: rows(s, d / f) for s, f in MOREHOP_FILES.items() if (d / f).exists()}
 
 
-# ----------------------------------------------------------------------------
+
 # HybridQA  (official: question JSONs + WikiTables-WithLinks tables/passages)
-# ----------------------------------------------------------------------------
 def raw_hybrid(d: Path, args) -> str:
     def questions():
         for name in HYBRID_SPLITS.values():
@@ -392,9 +390,7 @@ def norm_hybrid(d: Path) -> dict[str, Iterable[dict]]:
     return out
 
 
-# ----------------------------------------------------------------------------
 # Tree-of-Thoughts tasks
-# ----------------------------------------------------------------------------
 def _raw_tot(name: str, files: list[str], d: Path, args) -> str:
     def from_github():
         for rel in files:
@@ -438,20 +434,18 @@ def norm_crosswords(d: Path) -> dict[str, Iterable[dict]]:
     return {"all": rows, "tot_test": [r for r in rows if r["meta"]["tot_test"]]}
 
 
-# ----------------------------------------------------------------------------
-# Main
-# ----------------------------------------------------------------------------
-DATASETS: dict[str, tuple[Callable, Callable]] = {
-    "gpqa": (raw_gpqa, norm_gpqa),
-    "hotpotqa": (raw_hotpot, norm_hotpot),
-    "morehopqa": (raw_morehop, norm_morehop),
-    "hybridqa": (raw_hybrid, norm_hybrid),
-    "crosswords": (lambda d, a: _raw_tot("crosswords", CROSSWORD_FILES, d, a), norm_crosswords),
-    "game24": (lambda d, a: _raw_tot("game24", GAME24_FILES, d, a), norm_game24),
-}
 
 
-def main() -> None:
+if __name__ == "__main__":
+    DATASETS: dict[str, tuple[Callable, Callable]] = {
+        "gpqa": (raw_gpqa, norm_gpqa),
+        "hotpotqa": (raw_hotpot, norm_hotpot),
+        "morehopqa": (raw_morehop, norm_morehop),
+        "hybridqa": (raw_hybrid, norm_hybrid),
+        "crosswords": (lambda d, a: _raw_tot("crosswords", CROSSWORD_FILES, d, a), norm_crosswords),
+        "game24": (lambda d, a: _raw_tot("game24", GAME24_FILES, d, a), norm_game24),
+    }
+
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datasets", nargs="+", default=["all"], choices=["all", *DATASETS])
     ap.add_argument("--out", default="data")
@@ -481,7 +475,7 @@ def main() -> None:
             continue
         size, nfiles = dir_size(raw_dir)
         entry = {"source": source, "raw_dir": str(raw_dir), "raw_bytes": size,
-                 "raw_files": nfiles, "normalized": {}}
+                    "raw_files": nfiles, "normalized": {}}
         log(f"[{name}] raw size: {human(size)} in {nfiles} files")
 
         if args.normalize != "none":
@@ -495,7 +489,7 @@ def main() -> None:
         manifest[name] = entry
         manifest_path.write_text(json.dumps(manifest, indent=2))
 
-    log("\n=== summary ===")
+    log("\nSummary")
     log(f"{'dataset':<11} {'raw':>10} {'normalised':>11}  source")
     tot_raw = tot_norm = 0
     for n, m in manifest.items():
@@ -509,7 +503,3 @@ def main() -> None:
         log(f"\nFailed: {failed}  (GPQA: accept the terms at "
             f"https://huggingface.co/datasets/{GPQA_HF} and set HF_TOKEN)")
         sys.exit(1)
-
-
-if __name__ == "__main__":
-    main()

@@ -1,16 +1,17 @@
 """
 Step 2 of Graph-of-Agents — initial responses.
 
-Every selected agent answers the question on its own, in parallel, using the same
-retrieved context. Each agent answers in its own JSON schema (configs/schema/hub/<role>.schema.json),
-and every schema contains at least "reasoning", "answer" and "confidence".
+Every selected agent answers the question on its own, in parallel, with the same context
+(the evidence that comes with the question; there is no retrieval). Every agent answers in the
+shared schema pipelines/config/schema/hub/agent_response.schema.json:
+{"reasoning", "answer", "final_answer", "confidence"}.
 
 These first answers are what the agents will score in edge sampling.
 """
 import logging
 
-from backend.pipelines.agentic.services import prompts
-from backend.pipelines.agentic.services.agent_pool import get_hub_agent, run_in_parallel
+from pipelines.AgenticCore.GoA.services import prompts
+from pipelines.AgenticCore.GoA.services.agent_pool import get_hub_agent, run_in_parallel
 
 logger = logging.getLogger(__name__)
 

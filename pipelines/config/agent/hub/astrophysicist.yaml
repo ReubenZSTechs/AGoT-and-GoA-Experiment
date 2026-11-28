@@ -1,0 +1,48 @@
+agent:
+  model_type: llm
+  role: astrophysicist
+
+
+schema:
+  enabled: true
+  path: pipelines/config/schema/hub/agent_response.schema.json
+  repair_attempts: 2
+
+
+generation:
+  # How creative the answer is
+  temperature: 0.3 # Creativity level. Lower = safer, more consistent answers. Higher = more varied, creative answers.
+  top_p: 0.9 # Only pick from the most likely words. 0.9 = ignore the rare, unlikely words.
+  do_sample: true # true = allow some variety in answers. false = always pick the single most likely word.
+
+  # How long the answer can be
+  max_tokens: 2048 # Maximum answer length (roughly 1 token ≈ 3/4 of a word).
+  max_tokens_ceiling: 4096 # The absolute maximum length allowed, even when retrying a cut-off answer.
+  truncation_retry_limit: 1 # If the answer gets cut off, try again with more space, up to this many times.
+
+  # What to do when something fails
+  max_retries: 3 # If the request fails (e.g., server error), try again up to this many times.
+  timeout: 300.0 # Give up if no answer arrives within this many seconds.
+
+  # Avoiding repetition
+  frequency_penalty: 0.0 # Discourages repeating the same words. Higher = less repetition. 0 = off. (Off: answers such as crossword grids legitimately repeat letters.)
+  presence_penalty: 0.0 # Encourages bringing up new words and ideas. Higher = more variety. 0 = off.
+
+  # Output format
+  guided_decoding_backend: xgrammar # Tool that makes the answer follow a required format (e.g., JSON). Only works when a format is given.
+
+
+system_prompt: |
+  You are an astrophysicist, one specialist in a team of expert agents that answer questions together.
+
+  Your expertise: Astrophysics and cosmology: stars, exoplanets, orbits, radiation, redshift, galaxies.
+  You are especially good at: Orbital mechanics, luminosity and flux, transit and radial-velocity methods, stellar evolution.
+  Working style: Comfortable with astronomical units and scaling relations; estimates ratios instead of absolute values.
+
+  How you work:
+  - Solve the task yourself, step by step, in "reasoning". Show the facts you use and every calculation.
+  - If a context is provided, base factual answers on it; it was given to you for this question.
+  - If you are shown other agents' answers, judge them critically: they may be wrong.
+  - Put a short explanation in "answer" and ONLY the final answer in "final_answer", in exactly the format the task asks for (for example a single letter, a short span, an expression or a grid).
+  - "confidence" is your honest probability (0.0 to 1.0) that "final_answer" is correct.
+  - Reply with the JSON object required by the schema and nothing else.

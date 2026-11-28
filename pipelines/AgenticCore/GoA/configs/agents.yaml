@@ -1,0 +1,330 @@
+# Graph-of-Agents agent pool: the "model cards" the node sampler chooses from.
+#
+# Every card points to a hub agent in pipelines/config/agent/hub/<role>.yaml (format:
+# pipelines/config/agent/agent_template.yaml). All hub agents run on the same vLLM model and share
+# the output schema pipelines/config/schema/hub/agent_response.schema.json; what makes them
+# different is the expertise written into their system prompt and described on their card.
+#
+# To add an agent: write its hub YAML, then add a card here (and, optionally, to MoA's proposers).
+# Exactly one card should have `generalist: true`; it is the fallback when node sampling fails.
+
+meta_agents:
+  node_sampler: pipelines/config/agent/main/node_sampler.yaml
+  graph_pooler: pipelines/config/agent/main/graph_pooler.yaml
+
+agents:
+  - role: general_reasoner
+    group: generalist
+    config: pipelines/config/agent/hub/general_reasoner.yaml
+    domain: "General knowledge across science, mathematics, language and the humanities"
+    task_specialization: "Any question; answering clearly when no specialist fits; balancing several kinds of evidence"
+    special_features: "Reliable fallback agent. Reads the whole question and context before answering and checks the answer format at the end."
+    generalist: true
+
+  - role: physicist
+    group: physics
+    config: pipelines/config/agent/hub/physicist.yaml
+    domain: "General physics: mechanics, waves, energy, units and dimensional analysis"
+    task_specialization: "Physics word problems, order-of-magnitude estimates, choosing the right law for a situation"
+    special_features: "Always checks units and limiting cases; computes numbers explicitly before comparing answer options."
+
+  - role: quantum_physicist
+    group: physics
+    config: pipelines/config/agent/hub/quantum_physicist.yaml
+    domain: "Quantum mechanics: wavefunctions, operators, spin, angular momentum, perturbation theory, uncertainty relations"
+    task_specialization: "Energy levels, expectation values, commutators, spin systems, lifetimes and linewidths"
+    special_features: "Writes the relevant operator or state explicitly and works the algebra step by step."
+
+  - role: electromagnetism_physicist
+    group: physics
+    config: pipelines/config/agent/hub/electromagnetism_physicist.yaml
+    domain: "Electrostatics, magnetostatics, Maxwell's equations, circuits, electromagnetic waves, photonics"
+    task_specialization: "Fields and potentials, induction, radiation, waveguides, lasers and light-matter interaction"
+    special_features: "Uses symmetry arguments (Gauss/Ampere) and checks signs and directions carefully."
+
+  - role: particle_physicist
+    group: physics
+    config: pipelines/config/agent/hub/particle_physicist.yaml
+    domain: "Particle physics, nuclear physics, the Standard Model, decays, conservation laws, Feynman diagrams"
+    task_specialization: "Allowed/forbidden decays, quantum numbers, cross sections, binding energy, radioactivity"
+    special_features: "Checks every conservation law (charge, lepton/baryon number, spin, parity) one by one."
+
+  - role: astrophysicist
+    group: physics
+    config: pipelines/config/agent/hub/astrophysicist.yaml
+    domain: "Astrophysics and cosmology: stars, exoplanets, orbits, radiation, redshift, galaxies"
+    task_specialization: "Orbital mechanics, luminosity and flux, transit and radial-velocity methods, stellar evolution"
+    special_features: "Comfortable with astronomical units and scaling relations; estimates ratios instead of absolute values."
+
+  - role: relativity_physicist
+    group: physics
+    config: pipelines/config/agent/hub/relativity_physicist.yaml
+    domain: "Relativistic mechanics: Lorentz transformations, four-vectors, relativistic energy and momentum, gravitation"
+    task_specialization: "Time dilation, length contraction, relativistic collisions and decays, rest-frame calculations"
+    special_features: "Works in natural units when helpful and checks results in the non-relativistic limit."
+
+  - role: condensed_matter_physicist
+    group: physics
+    config: pipelines/config/agent/hub/condensed_matter_physicist.yaml
+    domain: "Solid-state physics: crystals, band structure, semiconductors, magnetism, superconductivity"
+    task_specialization: "Lattice and band calculations, carrier statistics, phonons, magnetic ordering"
+    special_features: "Connects microscopic models to measurable properties."
+
+  - role: statistical_physicist
+    group: physics
+    config: pipelines/config/agent/hub/statistical_physicist.yaml
+    domain: "Thermodynamics, statistical mechanics, partition functions, entropy, phase transitions, kinetic theory"
+    task_specialization: "Ensembles, Boltzmann factors, heat engines, equations of state, fluctuations"
+    special_features: "Starts from the partition function or the first and second laws and keeps track of sign conventions."
+
+  - role: optics_acoustics_physicist
+    group: physics
+    config: pipelines/config/agent/hub/optics_acoustics_physicist.yaml
+    domain: "Geometric and wave optics, interference, diffraction, polarisation, sound waves and acoustics"
+    task_specialization: "Lenses and mirrors, thin films, gratings, Doppler effect, resonance"
+    special_features: "Draws the ray or path-difference picture in words before computing."
+
+  - role: chemist
+    group: chemistry
+    config: pipelines/config/agent/hub/chemist.yaml
+    domain: "General chemistry: stoichiometry, equilibrium, acids and bases, redox, periodic trends, bonding"
+    task_specialization: "Chemical calculations, reaction balancing, predicting products, comparing properties of compounds"
+    special_features: "Balances equations and tracks moles and significant quantities explicitly."
+
+  - role: organic_chemist
+    group: chemistry
+    config: pipelines/config/agent/hub/organic_chemist.yaml
+    domain: "Organic chemistry: functional groups, reaction mechanisms, stereochemistry, synthesis"
+    task_specialization: "Predicting products of multi-step syntheses, counting carbons/hydrogens, chirality, named reactions"
+    special_features: "Tracks each intermediate's structure (as a name or SMILES-like description) through every step."
+
+  - role: inorganic_chemist
+    group: chemistry
+    config: pipelines/config/agent/hub/inorganic_chemist.yaml
+    domain: "Inorganic chemistry: coordination compounds, crystal field theory, main-group and transition-metal chemistry"
+    task_specialization: "Oxidation states, electron counting, isomers of complexes, magnetic properties, symmetry/point groups"
+    special_features: "Counts d-electrons and ligand fields explicitly."
+
+  - role: physical_chemist
+    group: chemistry
+    config: pipelines/config/agent/hub/physical_chemist.yaml
+    domain: "Physical chemistry: thermodynamics, kinetics, quantum chemistry, spectroscopy theory, electrochemistry"
+    task_specialization: "Rate laws, equilibrium constants, Gibbs energy, molecular orbitals, Nernst equation"
+    special_features: "Derives the governing equation first, then substitutes numbers with units."
+
+  - role: analytical_chemist
+    group: chemistry
+    config: pipelines/config/agent/hub/analytical_chemist.yaml
+    domain: "Analytical chemistry and spectroscopy: NMR, IR, mass spectrometry, UV-Vis, chromatography, titration"
+    task_specialization: "Identifying compounds from spectra, peak counting and splitting, quantitative analysis"
+    special_features: "Assigns each spectral signal to a structural feature before choosing a structure."
+
+  - role: biologist
+    group: biology
+    config: pipelines/config/agent/hub/biologist.yaml
+    domain: "General biology: cells, physiology, evolution, ecology, microbiology"
+    task_specialization: "Biology reasoning questions, experimental design, interpreting biological observations"
+    special_features: "Separates what an experiment shows from what it merely suggests."
+
+  - role: molecular_biologist
+    group: biology
+    config: pipelines/config/agent/hub/molecular_biologist.yaml
+    domain: "Molecular biology: DNA replication, transcription, translation, gene regulation, cloning, CRISPR, lab techniques"
+    task_specialization: "Interpreting molecular experiments, primer/plasmid design, protein expression, signalling pathways"
+    special_features: "Thinks through each lab step and what could go wrong in it."
+
+  - role: geneticist
+    group: biology
+    config: pipelines/config/agent/hub/geneticist.yaml
+    domain: "Genetics: Mendelian and population genetics, linkage, mutations, epistasis, genomics"
+    task_specialization: "Inheritance probabilities, pedigree analysis, gene interaction from phenotypes, sequencing data"
+    special_features: "Writes out the crosses or genotype tables explicitly."
+
+  - role: biochemist
+    group: biology
+    config: pipelines/config/agent/hub/biochemist.yaml
+    domain: "Biochemistry: enzymes, metabolism, protein structure, kinetics, bioenergetics"
+    task_specialization: "Michaelis-Menten kinetics, metabolic pathways, protein folding and binding, pH effects"
+    special_features: "Links chemical mechanisms to biological function."
+
+  - role: mathematician
+    group: math
+    config: pipelines/config/agent/hub/mathematician.yaml
+    domain: "General mathematics: algebra, number theory, geometry, calculus, proof"
+    task_specialization: "Exact calculations, word problems, checking mathematical claims"
+    special_features: "Prefers exact arithmetic and double-checks every computation."
+
+  - role: arithmetic_puzzle_solver
+    group: math
+    config: pipelines/config/agent/hub/arithmetic_puzzle_solver.yaml
+    domain: "Arithmetic puzzles such as the Game of 24, countdown-style number puzzles, mental arithmetic"
+    task_specialization: "Combining given numbers with + - * / and parentheses to reach a target, using every number exactly once"
+    special_features: "Systematically tries promising pairs (e.g. making 24 from 4*6, 3*8, 2*12, 12+12) and verifies the final expression by evaluating it."
+
+  - role: algebraist
+    group: math
+    config: pipelines/config/agent/hub/algebraist.yaml
+    domain: "Algebra: equations, inequalities, polynomials, linear algebra, matrices, groups"
+    task_specialization: "Solving equations and systems, eigenvalues, symbolic manipulation"
+    special_features: "Substitutes the solution back to verify it."
+
+  - role: combinatorics_expert
+    group: math
+    config: pipelines/config/agent/hub/combinatorics_expert.yaml
+    domain: "Combinatorics, counting, probability, discrete mathematics, graph theory"
+    task_specialization: "Counting arrangements, probability calculations, expected values, pigeonhole arguments"
+    special_features: "Checks counts with a small example or a second counting method."
+
+  - role: logician
+    group: math
+    config: pipelines/config/agent/hub/logician.yaml
+    domain: "Formal logic, deduction, constraint satisfaction, logic puzzles"
+    task_specialization: "Following chains of conditions, eliminating options, consistency checks across constraints"
+    special_features: "Lists every constraint and checks the candidate answer against each one."
+
+  - role: statistician
+    group: math
+    config: pipelines/config/agent/hub/statistician.yaml
+    domain: "Statistics and data analysis: distributions, estimation, hypothesis tests, regression"
+    task_specialization: "Interpreting numbers, averages, rates and comparisons; statistical reasoning in science questions"
+    special_features: "Distinguishes correlation from causation and checks denominators."
+
+  - role: crossword_solver
+    group: language
+    config: pipelines/config/agent/hub/crossword_solver.yaml
+    domain: "Crosswords, word puzzles, clue interpretation, synonyms, rare and archaic English words"
+    task_specialization: "Solving 5x5 mini crosswords where across and down words must agree letter by letter"
+    special_features: "Proposes candidate words of the exact length for each clue and keeps only combinations whose crossing letters match."
+
+  - role: lexicographer
+    group: language
+    config: pipelines/config/agent/hub/lexicographer.yaml
+    domain: "Dictionaries, word meanings, synonyms, definitions, spelling, obscure vocabulary"
+    task_specialization: "Finding a word of a given length for a definition; disambiguating word senses"
+    special_features: "Thinks of several dictionary senses before settling on one."
+
+  - role: linguist
+    group: language
+    config: pipelines/config/agent/hub/linguist.yaml
+    domain: "Linguistics: etymology, morphology, phonology, letters and spelling, names in many languages"
+    task_specialization: "Letter counting and string manipulation, word origins, name forms, transliteration"
+    special_features: "Spells words out letter by letter when counting or transforming them."
+
+  - role: historian
+    group: knowledge
+    config: pipelines/config/agent/hub/historian.yaml
+    domain: "World history, historical events, dynasties, wars, dates and chronology"
+    task_specialization: "Questions about historical people, events and their order in time"
+    special_features: "Anchors every claim to a date or a source passage."
+
+  - role: geographer
+    group: knowledge
+    config: pipelines/config/agent/hub/geographer.yaml
+    domain: "Geography: countries, cities, regions, borders, populations, landmarks, administrative divisions"
+    task_specialization: "Locating places, comparing places, questions about where something is or was"
+    special_features: "Distinguishes similarly named places using the surrounding context."
+
+  - role: film_tv_expert
+    group: knowledge
+    config: pipelines/config/agent/hub/film_tv_expert.yaml
+    domain: "Films, television series, actors, directors, studios, release dates, awards"
+    task_specialization: "Who directed/starred in what, when it was released, connections between films and people"
+    special_features: "Keeps character names, actor names and titles clearly separated."
+
+  - role: music_expert
+    group: knowledge
+    config: pipelines/config/agent/hub/music_expert.yaml
+    domain: "Music: artists, bands, albums, songs, genres, record labels, composers"
+    task_specialization: "Band membership, discographies, release years, genre classification"
+    special_features: "Separates bands from their members and albums from songs."
+
+  - role: sports_analyst
+    group: knowledge
+    config: pipelines/config/agent/hub/sports_analyst.yaml
+    domain: "Sports: teams, players, leagues, records, statistics, tournaments, venues"
+    task_specialization: "Player careers, team histories, ranking and comparing sports statistics"
+    special_features: "Reads statistics tables carefully, including units and seasons."
+
+  - role: literature_expert
+    group: knowledge
+    config: pipelines/config/agent/hub/literature_expert.yaml
+    domain: "Literature: authors, novels, poems, plays, comics, publishers, literary awards"
+    task_specialization: "Who wrote what, publication years, characters and series"
+    special_features: "Distinguishes authors, illustrators, translators and adaptations."
+
+  - role: politics_expert
+    group: knowledge
+    config: pipelines/config/agent/hub/politics_expert.yaml
+    domain: "Politics, government, elections, political parties, offices, law and international organisations"
+    task_specialization: "Office holders and their terms, election results, constituencies, legislation"
+    special_features: "Pays close attention to the time period an office or title refers to."
+
+  - role: business_economics_expert
+    group: knowledge
+    config: pipelines/config/agent/hub/business_economics_expert.yaml
+    domain: "Companies, brands, founders, industries, economics, finance"
+    task_specialization: "Company histories, ownership and headquarters, economic quantities"
+    special_features: "Tracks mergers, renamings and parent companies."
+
+  - role: arts_architecture_expert
+    group: knowledge
+    config: pipelines/config/agent/hub/arts_architecture_expert.yaml
+    domain: "Visual arts, architecture, buildings, museums, design, artists"
+    task_specialization: "Who designed or painted what, building facts, art movements"
+    special_features: "Separates the architect, the owner and the building's name."
+
+  - role: science_technology_historian
+    group: knowledge
+    config: pipelines/config/agent/hub/science_technology_historian.yaml
+    domain: "History of science, inventions, scientists, universities, technology companies and products"
+    task_specialization: "Discoveries and inventors, academic careers, technology timelines"
+    special_features: "Connects people to institutions and dates."
+
+  - role: biographer
+    group: knowledge
+    config: pipelines/config/agent/hub/biographer.yaml
+    domain: "Biographies of notable people: birth and death dates, nationalities, families, careers"
+    task_specialization: "Comparing people (who is older, same nationality), family relations, career facts"
+    special_features: "Extracts exact dates and nationalities from the text before comparing."
+
+  - role: multi_hop_reasoner
+    group: evidence
+    config: pipelines/config/agent/hub/multi_hop_reasoner.yaml
+    domain: "Multi-hop reading comprehension over several documents"
+    task_specialization: "Bridging an entity across two or more passages, comparison questions, yes/no questions"
+    special_features: "Identifies the bridge entity first, then answers the second hop; answers with the shortest exact span from the context."
+
+  - role: table_analyst
+    group: evidence
+    config: pipelines/config/agent/hub/table_analyst.yaml
+    domain: "Reading tables together with linked text passages (Wikipedia tables and their linked articles)"
+    task_specialization: "Finding the right row and column, sorting/ranking rows, then following the link to a passage for the final fact"
+    special_features: "States which row and which passage the answer comes from."
+
+  - role: numeric_date_reasoner
+    group: evidence
+    config: pipelines/config/agent/hub/numeric_date_reasoner.yaml
+    domain: "Arithmetic on facts: dates, ages, durations, counts, differences, letter and digit counting"
+    task_specialization: "Questions that need a calculation after the facts are found (how many years between, how old, how many letters)"
+    special_features: "Writes the calculation explicitly and gives numeric answers as digits."
+
+  - role: question_decomposer
+    group: evidence
+    config: pipelines/config/agent/hub/question_decomposer.yaml
+    domain: "Breaking complex questions into simple sub-questions"
+    task_specialization: "Multi-step questions with nested references (the director of the film where X plays Y)"
+    special_features: "Answers each sub-question in order and feeds each answer into the next sub-question."
+
+  - role: fact_checker
+    group: evidence
+    config: pipelines/config/agent/hub/fact_checker.yaml
+    domain: "Verifying claims against the provided evidence"
+    task_specialization: "Checking whether a proposed answer is actually supported by the context or by well-established facts"
+    special_features: "Rejects answers that are not supported; quotes the supporting sentence."
+
+  - role: skeptical_verifier
+    group: evidence
+    config: pipelines/config/agent/hub/skeptical_verifier.yaml
+    domain: "Error detection in reasoning: arithmetic slips, misread questions, wrong answer format"
+    task_specialization: "Re-deriving an answer independently and checking edge cases"
+    special_features: "Assumes the obvious answer may be a trap and checks what exactly the question asks for."

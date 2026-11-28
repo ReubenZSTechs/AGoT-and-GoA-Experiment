@@ -1,3 +1,9 @@
+# Models served by vLLM (docker-compose.yaml) and the agents that run on them.
+#
+# Every agent YAML has `agent.model_type: llm`, which pipelines/main/agent_init.py maps to the
+# server at $LLM_URL (default http://localhost:15000/v1) and the served model name "llm".
+# Switching model = start a different checkpoint under the same served name.
+
 defaults:
   main: llama3.1
   alternative: qwen2.5
@@ -6,19 +12,16 @@ models:
   llama3.1:
     served_name: llm
     description: nvidia/Llama-3.1-8B-Instruct-NVFP4
-    agents:
-      prompt_rewriter: backend/configs/agent/main/prompt_rewriter.yaml
-      reranker: backend/configs/agent/main/reranker.yaml
-      theology_pooler: backend/configs/agent/main/theology_logger.yaml
-      node_sampler: backend/configs/agent/main/node_sampler.yaml
-      graph_pooler: backend/configs/agent/main/graph_pooler.yaml
 
   qwen2.5:
     served_name: llm
     description: Qwen/Qwen2.5-14B-Instruct-AWQ
-    agents:
-      prompt_rewriter: backend/configs/agent/main/prompt_rewriter.yaml
-      reranker: backend/configs/agent/main/reranker.yaml
-      theology_pooler: backend/configs/agent/main/theology_logger.yaml
-      node_sampler: backend/configs/agent/main/node_sampler.yaml
-      graph_pooler: backend/configs/agent/main/graph_pooler.yaml
+
+# Agents (all run on the served "llm" model)
+agents:
+  hub: pipelines/config/agent/hub            # 45 domain specialists (GoA pool; MoA proposers are a subset)
+  main:
+    node_sampler: pipelines/config/agent/main/node_sampler.yaml        # GoA step 1
+    graph_pooler: pipelines/config/agent/main/graph_pooler.yaml        # GoA step 5 (mean pooling)
+    moa_aggregator: pipelines/config/agent/main/moa_aggregator.yaml    # MoA final layer
+    reasoning_agent: pipelines/config/agent/main/reasoning_agent.yaml  # single-agent baseline

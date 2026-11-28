@@ -3,9 +3,9 @@ from time import perf_counter
 from typing import Optional, Any, Dict
 
 
-from backend.core.observability.schema import LLMCallSchema
-from backend.core.observability.record_call import CONFIG as log_file_config
-from backend.core.observability.record_call import get_utc_time_now, write_record
+from pipelines.main.core.observability.schema import LLMCallSchema
+from pipelines.main.core.observability.record_call import CONFIG as log_file_config
+from pipelines.main.core.observability.record_call import get_utc_time_now, write_record
 
 
 def get_model_name(agent_config: Any) -> str:
@@ -60,7 +60,7 @@ def log_process_call(func):
                 payload['prompt_tokens'] = getattr(usage, "prompt_tokens", None)
                 payload['generation_tokens'] = generated
                 payload['ttft'] = None
-                payload['token_generation'] = round(generated / latency, 5)
+                payload['token_generation'] = round(generated / latency, 5) if generated and latency > 0 else None
 
             write_to_logs(payload, error_message)
 
@@ -102,7 +102,7 @@ def log_stream_call(func):
                 payload['ttft'] = round(ttft, 5) if ttft else None
 
                 generation_time = latency - ttft if ttft else latency
-                payload['token_generation'] = round(generated / generation_time, 5)
+                payload['token_generation'] = round(generated / generation_time, 5) if generated and generation_time > 0 else None
 
             write_to_logs(payload, error_message)
 

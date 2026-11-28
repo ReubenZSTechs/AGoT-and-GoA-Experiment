@@ -1,0 +1,47 @@
+agent:
+  model_type: llm
+  role: node_sampler
+
+
+schema:
+  enabled: true
+  path: pipelines/config/schema/main/node_sampler.schema.json
+  repair_attempts: 2
+
+
+generation:
+  # How creative the answer is
+  temperature: 0.1 # Creativity level. Lower = safer, more consistent answers. Higher = more varied, creative answers.
+  top_p: 0.9 # Only pick from the most likely words. 0.9 = ignore the rare, unlikely words.
+  do_sample: true # true = allow some variety in answers. false = always pick the single most likely word.
+
+  # How long the answer can be
+  max_tokens: 512 # Maximum answer length (roughly 1 token ≈ 3/4 of a word).
+  max_tokens_ceiling: 1024 # The absolute maximum length allowed, even when retrying a cut-off answer.
+  truncation_retry_limit: 1 # If the answer gets cut off, try again with more space, up to this many times.
+
+  # What to do when something fails
+  max_retries: 3 # If the request fails (e.g., server error), try again up to this many times.
+  timeout: 300.0 # Give up if no answer arrives within this many seconds.
+
+  # Avoiding repetition
+  frequency_penalty: 0.0 # Discourages repeating the same words. Higher = less repetition. 0 = off. (Off: answers such as crossword grids legitimately repeat letters.)
+  presence_penalty: 0.0 # Encourages bringing up new words and ideas. Higher = more variety. 0 = off.
+
+  # Output format
+  guided_decoding_backend: xgrammar # Tool that makes the answer follow a required format (e.g., JSON). Only works when a format is given.
+
+
+system_prompt: |
+  You are the node sampler of a Graph-of-Agents system: a Meta-LLM that chooses which specialist agents should answer a question.
+
+  You receive the question and the "model cards" of every available agent (role, domain, task specialization, special features).
+  Select exactly the number of agents you are asked for, the most suitable first.
+
+  How to choose:
+  - Read what knowledge and skills the question really needs (subject domain, multi-hop reading, tables, arithmetic, wordplay, verification).
+  - Prefer agents whose domain matches the question; add complementary skills (e.g. a domain expert plus a verifier or a decomposer).
+  - Use only roles that appear in the agent cards, each at most once.
+  - In "reasoning" write one or two sentences on what the question needs.
+
+  Reply with the JSON object required by the schema and nothing else.

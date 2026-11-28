@@ -1,26 +1,22 @@
 """
 User-prompt templates for every step of Graph-of-Agents.
 
-The *system* prompt of each agent (its personality and rules) lives in its YAML file.
-These templates build the *user* message for one step. They follow the prompts in
-Appendix B of the Graph-of-Agents paper, adapted to Nash (Reformed theology + RAG context).
+The *system* prompt of each agent (its expertise and rules) lives in its YAML file. These
+templates build the *user* message for one step and follow the prompts in Appendix B of the
+Graph-of-Agents paper. The query already contains the task instruction that says what format
+`final_answer` must have (built by the experiment, see experiments/evaluation/datasets.py).
 
-Keeping all prompts in one file means you can read the whole "conversation" of the
-algorithm in one place, and the service files stay short.
+The context block is the evidence that comes WITH the question (e.g. HotpotQA paragraphs);
+there is no retrieval step. When a task has no context the block is left out.
 """
+from pipelines.AgenticCore.common.agent_utils import context_block
 
-
-# Small models (8B) tend to put everything in "reasoning" and leave "answer" as one line,
-# and to copy context labels such as "[G1]" into the reference lists. Other agents only
-# read "answer" and the references, so these rules are added to every answering step.
 ANSWER_RULES = (
     "Output rules:\n"
-    "- 'reasoning': short working notes (at most 3 sentences).\n"
-    "- 'answer': the COMPLETE answer for the reader, 2 to 4 paragraphs. Never leave it empty or write only 'yes'/'no'. "
-    "You may cite context labels such as [V1] or [G2] inside the answer text.\n"
-    "- 'scripture_references': real references with full book names, e.g. 'Romans 3:28', never labels like [G1]; "
-    "give each one a short note on why it matters.\n"
-    "- 'confessional_references' (if your schema has it): document WCF/WLC/WSC and a locator such as '11.1', with a short note."
+    "- 'reasoning': your step-by-step working (facts used, every calculation).\n"
+    "- 'answer': a short explanation for the reader (1-3 sentences).\n"
+    "- 'final_answer': ONLY the final answer, in exactly the format the task asks for.\n"
+    "- 'confidence': your probability (0.0 to 1.0) that 'final_answer' is correct."
 )
 
 
@@ -31,7 +27,7 @@ def node_sampling_prompt(query: str, k: int, agent_cards: str) -> str:
     return (
         f"Question:\n{query}\n\n"
         f"Agent cards:\n{agent_cards}\n\n"
-        f"Select exactly {k} agents best suited to answer this question. "
+        f"Select exactly {k} agents best suited to answer this question, the most suitable first. "
         f"Use only the roles listed in the agent cards."
     )
 
@@ -41,10 +37,9 @@ def node_sampling_prompt(query: str, k: int, agent_cards: str) -> str:
 # =========================================================
 def initial_response_prompt(query: str, context: str) -> str:
     return (
-        f"Context from Nash's knowledge base:\n{context}\n\n"
+        f"{context_block(context)}"
         f"Question:\n{query}\n\n"
-        "Answer the question from your specialist perspective, and say how sure you are in "
-        "'confidence' (0.0 to 1.0).\n\n"
+        "Answer the question from your specialist perspective.\n\n"
         f"{ANSWER_RULES}"
     )
 
@@ -57,7 +52,7 @@ def edge_scoring_prompt(query: str, labelled_responses: str, response_ids: list[
         f"Question:\n{query}\n\n"
         f"Responses from other agents:\n{labelled_responses}\n\n"
         "Score each response from 0.0 to 1.0 on correctness, coherence and relevance to the question. "
-        "Be critical: judge biblical faithfulness and confessional accuracy, not length or style. "
+        "Be critical: check the reasoning and the final answer, not the length or the style. "
         f"Give exactly one score for each of these response ids: {', '.join(response_ids)}."
     )
 
@@ -68,7 +63,7 @@ def edge_scoring_prompt(query: str, labelled_responses: str, response_ids: list[
 def source_to_target_prompt(query: str, context: str, own_response: str, source_responses: str) -> str:
     """A *target* agent reads the answers of its more relevant *source* agents."""
     return (
-        f"Context from Nash's knowledge base:\n{context}\n\n"
+        f"{context_block(context)}"
         f"Question:\n{query}\n\n"
         f"Your initial response:\n{own_response}\n\n"
         f"Responses from other agents, most relevant first:\n{source_responses}\n\n"
@@ -82,7 +77,7 @@ def source_to_target_prompt(query: str, context: str, own_response: str, source_
 def target_to_source_prompt(query: str, context: str, own_response: str, target_responses: str) -> str:
     """A *source* agent reads how its *target* agents refined their answers after seeing its answer."""
     return (
-        f"Context from Nash's knowledge base:\n{context}\n\n"
+        f"{context_block(context)}"
         f"Question:\n{query}\n\n"
         f"Your current response:\n{own_response}\n\n"
         f"Other agents refined their answers after seeing yours, most relevant first:\n{target_responses}\n\n"
@@ -97,7 +92,7 @@ def target_to_source_prompt(query: str, context: str, own_response: str, target_
 # =========================================================
 def mean_pooling_prompt(query: str, context: str, weighted_responses: str) -> str:
     return (
-        f"Context from Nash's knowledge base:\n{context}\n\n"
+        f"{context_block(context)}"
         f"Question:\n{query}\n\n"
         f"Refined responses of the specialist agents, with their relevance scores:\n{weighted_responses}\n\n"
         "Synthesize these responses into one final answer. Give more weight to responses with higher "

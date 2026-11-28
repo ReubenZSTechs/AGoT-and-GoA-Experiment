@@ -7,10 +7,11 @@ from pathlib import Path
 from openai import OpenAI
 from typing import Optional, Union
 
-from utils.read_agent_config import read_config
-from utils.read_agent_schema import read_schema
-from core.decorators.log_llm_call import log_process_call, log_stream_call
-from core.exceptions.AgentExceptions import SchemaValidationError, AgentCallError, LLMOutputTruncatedError
+from pipelines.main.utils.read_agent_config import read_config
+from pipelines.main.utils.read_agent_schema import read_schema
+from pipelines.main.core.decorators.log_llm_call import log_process_call, log_stream_call
+from pipelines.main.core.exceptions.AgentExceptions import SchemaValidationError, AgentCallError, LLMOutputTruncatedError
+from pipelines.main.core.observability.usage_tracker import record_usage
 
 import yaml
 import logging
@@ -19,16 +20,25 @@ import threading
 
 logger = logging.getLogger(__name__)
 
+# Repository root: relative paths in agent YAML files (e.g. schema.path) are resolved against it,
+# so the pipelines work no matter which directory they are started from.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def resolve_repo_path(path: Union[str, Path]) -> Path:
+    path = Path(path)
+    return path if path.is_absolute() else REPO_ROOT / path
+
 
 CONFIG = {
     "MODEL_BRIDGE": {
         'llm': {
-            'URL': os.getenv("LLM_URL", "https://localhost:15000/v1"),
+            'URL': os.getenv("LLM_URL", "http://localhost:15000/v1"),
             'SERVED_MODEL_NAME': "llm"
         },
 
         'embedding': {
-            'URL': os.getenv("EMBEDDING_URL", "https://localhost:15001/v1"),
+            'URL': os.getenv("EMBEDDING_URL", "http://localhost:15001/v1"),
             'SERVED_MODEL_NAME': "embedding"
         },
         
@@ -46,7 +56,7 @@ CONFIG = {
         'MIN_P': 0.05,
         'FREQUENCY_PENALTY': 0.0,
         'PRESENCE_PENALTY': 0.0,
-        'REPETITION_PENALTY': 1.2,
+        'REPETITION_PENALTY': 1.05,  # mild: stops the 8B model looping inside long reasoning; 1.2 would distort grids and JSON
         'REPAIR_JSON_ATTEMPTS': 2,
         'REPAIR_TRUNCATION_ATTEMPTS': 2,
         'GUIDED_DECODING_BACKEND': "xgrammar"
@@ -62,11 +72,11 @@ class LLMManager:
 
 
     def read_config(self, agent_config: str) -> dict:
-        return read_config(agent_config)
+        return read_config(resolve_repo_path(agent_config))
 
 
     def read_schema(self, schema_file: str) -> dict:
-        return read_schema(schema_file)
+        return read_schema(resolve_repo_path(schema_file))
 
 
 class LLMAgent:
@@ -260,6 +270,7 @@ class LLMAgent:
         
         self.last_usage = response.usage
         self.last_finish_reason = response.choices[0].finish_reason
+        record_usage(self.agent_role, response.usage)
 
         return response
 
@@ -285,18 +296,23 @@ class LLMAgent:
         if not isinstance(token_budget, int):
             raise TypeError(f"Agent with role {self.agent_role} is not set to int type. Got {type(token_budget).__name__}")
 
-        while json_attempt <= self.agent_generation_config.get("repair_json_attempts", CONFIG['DEFAULT_SETTINGS']['REPAIR_JSON_ATTEMPTS']):
+        # Limits come from the agent YAML (see pipelines/config/agent/agent_template.yaml).
+        json_attempt_limit = self.schema_repair_attempts
+        truncation_limit = self.agent_generation_config.get("truncation_retry_limit", CONFIG['DEFAULT_SETTINGS']['REPAIR_TRUNCATION_ATTEMPTS'])
+        token_ceiling = self.agent_generation_config.get("max_tokens_ceiling", token_budget * 4)
+
+        while json_attempt <= json_attempt_limit:
             llm_output = self.call_llm(user_prompt, {**(extra_args or {}), 'max_tokens': token_budget}, error_throwback_msg)
 
             # Error: truncated output; insufficient max_tokens
             if self.last_finish_reason == "length":
                 last_error = LLMOutputTruncatedError(f"Output is cut is {len(llm_output)} characters with max_tokens parameter set to {token_budget}", partial_output=llm_output)
 
-                if truncation_attempt >= self.agent_generation_config.get("repair_truncation_attempts", CONFIG['DEFAULT_SETTINGS']['REPAIR_TRUNCATION_ATTEMPTS']):
+                if truncation_attempt >= truncation_limit or token_budget >= token_ceiling:
                     break
 
                 truncation_attempt += 1
-                token_budget = int(token_budget * 1.6)
+                token_budget = min(int(token_budget * 1.6), token_ceiling)
                 error_throwback_msg = None
                 logger.warning(f"Agent with role {self.agent_role} has truncated output. Attempting to repair with increased tokens.\nNew token budget={token_budget} ; Attempt {truncation_attempt}")
 

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "scores": {
+      "type": "array",
+      "description": "Exactly one score per response id shown in the prompt.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "response_id": {"type": "string", "pattern": "^R[0-9]+$"},
+          "score": {"type": "number", "minimum": 0, "maximum": 1}
+        },
+        "required": ["response_id", "score"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["scores"],
+  "additionalProperties": false
+}

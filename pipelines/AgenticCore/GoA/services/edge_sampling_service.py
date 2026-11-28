@@ -30,16 +30,16 @@ import json
 import logging
 from functools import lru_cache
 
-from backend.pipelines.agentic.services import prompts
-from backend.pipelines.agentic.services.agent_pool import format_response_for_peers, get_hub_agent, run_in_parallel
-from backend.utils.goa_configs import (
+from pipelines.AgenticCore.GoA.services import prompts
+from pipelines.AgenticCore.GoA.services.agent_pool import format_response_for_peers, get_hub_agent, run_in_parallel
+from pipelines.AgenticCore.GoA.utils.goa_configs import (
     EDGE_SCORING_SCHEMA_FILE,
     EDGE_THRESHOLD,
-    MAX_RESPONSES_TO_SCORE,
     SCORING_ATTEMPTS,
     SCORING_MAX_TOKENS,
 )
-from backend.utils.read_agent_schema import read_schema
+from pipelines.main.agent_init import resolve_repo_path
+from pipelines.main.utils.read_agent_schema import read_schema
 
 logger = logging.getLogger(__name__)
 
@@ -52,11 +52,11 @@ def edge_scoring_response_format() -> dict:
     """
     The structured-output format for scoring: {"scores": [{"response_id": "R1", "score": 0.8}, ...]}.
 
-    The hub agents normally answer in their own schema. For scoring we pass this format
+    The hub agents normally answer in the shared agent_response schema. For scoring we pass this format
     through `extra_args`, which replaces the agent's usual `response_format` for that one call
     (LLMAgent.format_generation_payload copies extra_args over the request).
     """
-    schema = read_schema(EDGE_SCORING_SCHEMA_FILE)
+    schema = read_schema(resolve_repo_path(EDGE_SCORING_SCHEMA_FILE))
     if not schema:
         raise FileNotFoundError(f"Edge scoring schema could not be read: {EDGE_SCORING_SCHEMA_FILE}")
     return {"type": "json_schema", "json_schema": {"name": "edge_scoring", "schema": schema, "strict": True}}
@@ -193,8 +193,6 @@ def edge_sampling(query: str, responses: dict[str, dict], threshold: float = EDG
     With only one agent there is nobody to score, so the graph is that single node.
     """
     roles = list(responses)
-    if len(roles) > MAX_RESPONSES_TO_SCORE + 1:
-        raise ValueError(f"edge sampling supports at most {MAX_RESPONSES_TO_SCORE + 1} agents, got {len(roles)}")
 
     if len(roles) == 1:
         return {"score_matrix": {}, "relevance": {roles[0]: 1.0}, "ranking": roles,

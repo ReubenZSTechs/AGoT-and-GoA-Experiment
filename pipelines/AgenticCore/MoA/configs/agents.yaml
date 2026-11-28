@@ -1,0 +1,86 @@
+# Mixture-of-Agents configuration (Wang et al., 2024, arXiv 2406.04692).
+#
+# MoA has no node sampling: the SAME fixed proposers answer in every layer. Layer 1 answers
+# independently; every later layer sees all answers of the previous layer and refines them; the
+# aggregator then synthesises the last layer into one final answer.
+#
+# The proposers are drawn from the same hub pool as Graph-of-Agents (pipelines/config/agent/hub)
+# so both methods use identical agents, model and output schema. Their number (10) matches
+# GoA's default k, and the set covers every benchmark domain.
+
+layers: 2                       # proposer layers before the aggregator (paper: 3 layers incl. the aggregator)
+
+meta_agents:
+  aggregator: pipelines/config/agent/main/moa_aggregator.yaml
+
+agents:
+  - role: general_reasoner
+    group: generalist
+    config: pipelines/config/agent/hub/general_reasoner.yaml
+    domain: "General knowledge across science, mathematics, language and the humanities"
+    task_specialization: "Any question; answering clearly when no specialist fits; balancing several kinds of evidence"
+    special_features: "Reliable fallback agent. Reads the whole question and context before answering and checks the answer format at the end."
+    generalist: true
+
+  - role: multi_hop_reasoner
+    group: evidence
+    config: pipelines/config/agent/hub/multi_hop_reasoner.yaml
+    domain: "Multi-hop reading comprehension over several documents"
+    task_specialization: "Bridging an entity across two or more passages, comparison questions, yes/no questions"
+    special_features: "Identifies the bridge entity first, then answers the second hop; answers with the shortest exact span from the context."
+
+  - role: table_analyst
+    group: evidence
+    config: pipelines/config/agent/hub/table_analyst.yaml
+    domain: "Reading tables together with linked text passages (Wikipedia tables and their linked articles)"
+    task_specialization: "Finding the right row and column, sorting/ranking rows, then following the link to a passage for the final fact"
+    special_features: "States which row and which passage the answer comes from."
+
+  - role: physicist
+    group: physics
+    config: pipelines/config/agent/hub/physicist.yaml
+    domain: "General physics: mechanics, waves, energy, units and dimensional analysis"
+    task_specialization: "Physics word problems, order-of-magnitude estimates, choosing the right law for a situation"
+    special_features: "Always checks units and limiting cases; computes numbers explicitly before comparing answer options."
+
+  - role: chemist
+    group: chemistry
+    config: pipelines/config/agent/hub/chemist.yaml
+    domain: "General chemistry: stoichiometry, equilibrium, acids and bases, redox, periodic trends, bonding"
+    task_specialization: "Chemical calculations, reaction balancing, predicting products, comparing properties of compounds"
+    special_features: "Balances equations and tracks moles and significant quantities explicitly."
+
+  - role: biologist
+    group: biology
+    config: pipelines/config/agent/hub/biologist.yaml
+    domain: "General biology: cells, physiology, evolution, ecology, microbiology"
+    task_specialization: "Biology reasoning questions, experimental design, interpreting biological observations"
+    special_features: "Separates what an experiment shows from what it merely suggests."
+
+  - role: arithmetic_puzzle_solver
+    group: math
+    config: pipelines/config/agent/hub/arithmetic_puzzle_solver.yaml
+    domain: "Arithmetic puzzles such as the Game of 24, countdown-style number puzzles, mental arithmetic"
+    task_specialization: "Combining given numbers with + - * / and parentheses to reach a target, using every number exactly once"
+    special_features: "Systematically tries promising pairs (e.g. making 24 from 4*6, 3*8, 2*12, 12+12) and verifies the final expression by evaluating it."
+
+  - role: logician
+    group: math
+    config: pipelines/config/agent/hub/logician.yaml
+    domain: "Formal logic, deduction, constraint satisfaction, logic puzzles"
+    task_specialization: "Following chains of conditions, eliminating options, consistency checks across constraints"
+    special_features: "Lists every constraint and checks the candidate answer against each one."
+
+  - role: crossword_solver
+    group: language
+    config: pipelines/config/agent/hub/crossword_solver.yaml
+    domain: "Crosswords, word puzzles, clue interpretation, synonyms, rare and archaic English words"
+    task_specialization: "Solving 5x5 mini crosswords where across and down words must agree letter by letter"
+    special_features: "Proposes candidate words of the exact length for each clue and keeps only combinations whose crossing letters match."
+
+  - role: fact_checker
+    group: evidence
+    config: pipelines/config/agent/hub/fact_checker.yaml
+    domain: "Verifying claims against the provided evidence"
+    task_specialization: "Checking whether a proposed answer is actually supported by the context or by well-established facts"
+    special_features: "Rejects answers that are not supported; quotes the supporting sentence."

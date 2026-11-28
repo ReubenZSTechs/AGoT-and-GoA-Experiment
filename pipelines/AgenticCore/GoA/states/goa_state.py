@@ -2,9 +2,9 @@ import operator
 from typing import Annotated, Any, TypedDict
 
 
-# One agent's answer, exactly as the LLM returned it (it follows that agent's JSON schema,
-# e.g. configs/schema/hub/pastor.schema.json). Every schema has at least
-# "reasoning", "answer" and "confidence".
+# One agent's answer, exactly as the LLM returned it. Every agent follows the shared schema
+# pipelines/config/schema/hub/agent_response.schema.json:
+#     {"reasoning", "answer", "final_answer", "confidence"}
 AgentResponse = dict[str, Any]
 
 
@@ -22,19 +22,14 @@ class GoAState(TypedDict, total=False):
     """
 
     # ---- Input (given by the caller) ----
-    query: str                      # the question, ALREADY rewritten by the prompt_rewriter
+    query: str                      # the question, including the task instruction for 'final_answer'
+    context: str                    # evidence that comes with the question ("" when there is none); no retrieval
     k: int                          # how many agents to select
     threshold: float                # edge-sampling threshold tau
     pooling: str                    # "mean" or "max"
-    vector_top_k: int               # retrieval: passages from the vector database
-    graph_top_k: int                # retrieval: verses from the knowledge graph
-
-    # ---- Filled by retrieve_context (shared by every agent) ----
-    context: str                    # numbered [V1].. / [G1].. blocks from the RAG pipeline
-    sources: list[dict[str, Any]]   # the same results as structured data
 
     # ---- Filled by node_sampling ----
-    selected_agents: list[str]      # roles chosen by the node_sampler, e.g. ["pastor", "ethicist"]
+    selected_agents: list[str]      # roles chosen by the node_sampler, e.g. ["organic_chemist", "chemist"]
 
     # ---- Filled by initial_responses ----
     initial_responses: dict[str, AgentResponse]        # role -> first answer

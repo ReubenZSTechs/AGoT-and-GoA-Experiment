@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "reasoning": {
+      "type": "string",
+      "description": "One or two sentences: what knowledge the question needs."
+    },
+    "selected_agents": {
+      "type": "array",
+      "description": "Roles of the selected agents, most suitable first. The allowed roles (enum) and the exact count are filled in at runtime from the agent cards.",
+      "items": {"type": "string"},
+      "minItems": 1
+    }
+  },
+  "required": ["reasoning", "selected_agents"],
+  "additionalProperties": false
+}

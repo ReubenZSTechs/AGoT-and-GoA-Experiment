@@ -1,0 +1,15 @@
+# Pipelines (GoA, MoA, single reasoning agent)
+openai>=1.40            # OpenAI-compatible client for the vLLM server
+python-dotenv>=1.0
+PyYAML>=6.0
+langgraph>=0.2
+
+# Experiments (metrics, figures, tests)
+matplotlib>=3.8
+tqdm>=4.66              # progress bars in the experiments
+pytest>=8.0
+
+# Dataset and model downloads (utils/download_datasets.py, utils/download_model.py)
+huggingface_hub[cli]>=0.24
+datasets>=2.20
+pyarrow>=15.0

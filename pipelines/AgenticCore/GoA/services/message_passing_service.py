@@ -22,9 +22,9 @@ of the ranking is both a target and a source, so this way it keeps what it learn
 """
 import logging
 
-from backend.pipelines.agentic.services import prompts
-from backend.pipelines.agentic.services.agent_pool import format_response_for_peers, get_hub_agent, run_in_parallel
-from backend.utils.goa_configs import HIGH_RELEVANCE, MODERATE_RELEVANCE
+from pipelines.AgenticCore.GoA.services import prompts
+from pipelines.AgenticCore.GoA.services.agent_pool import format_response_for_peers, get_hub_agent, run_in_parallel
+from pipelines.AgenticCore.GoA.utils.goa_configs import HIGH_RELEVANCE, MODERATE_RELEVANCE
 
 logger = logging.getLogger(__name__)
 
@@ -57,8 +57,9 @@ def format_neighbour_responses(neighbours: list[tuple[str, float]], responses: d
     """
     Write the neighbours' answers as labelled blocks, e.g.
 
-        [systematic_theologian — high relevance (0.82)]
-        Answer: ...
+        [organic_chemist — high relevance (0.82)]
+        Reasoning: ...
+        Final answer: ...
     """
     return "\n\n".join(
         f"[{role} — {relevance_label(weight)} ({weight:.2f})]\n{format_response_for_peers(responses[role])}"

@@ -2,9 +2,9 @@ from functools import wraps
 from time import perf_counter
 from typing import Any, Callable, Dict, Optional
 
-from backend.core.observability.schema import NodeCallSchema
-from backend.core.observability.record_call import CONFIG as log_file_config
-from backend.core.observability.record_call import get_utc_time_now, write_record
+from pipelines.main.core.observability.schema import NodeCallSchema
+from pipelines.main.core.observability.record_call import CONFIG as log_file_config
+from pipelines.main.core.observability.record_call import get_utc_time_now, write_record
 
 def format_payload(node_name: str, status: str) -> Dict[str, Any]:
     return NodeCallSchema(

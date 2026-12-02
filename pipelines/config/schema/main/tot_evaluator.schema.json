@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "reasoning": {
+      "type": "string",
+      "description": "One to three sentences: is the partial solution correct so far, and can it still reach the answer?"
+    },
+    "value": {
+      "type": "string",
+      "enum": [
+        "sure",
+        "likely",
+        "impossible"
+      ],
+      "description": "sure = correct so far and clearly leads to the answer; likely = plausible; impossible = wrong or a dead end."
+    }
+  },
+  "required": [
+    "reasoning",
+    "value"
+  ],
+  "additionalProperties": false
+}

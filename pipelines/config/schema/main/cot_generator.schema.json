@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "steps": {
+      "type": "array",
+      "description": "The chain of thought: short, numbered reasoning steps in order (facts used, every calculation).",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "maxItems": 12
+    },
+    "draft_answer": {
+      "type": "string",
+      "description": "The answer the chain leads to, in the format the question asks for."
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Probability (0.0 to 1.0) that draft_answer is correct."
+    }
+  },
+  "required": [
+    "steps",
+    "draft_answer",
+    "confidence"
+  ],
+  "additionalProperties": false
+}

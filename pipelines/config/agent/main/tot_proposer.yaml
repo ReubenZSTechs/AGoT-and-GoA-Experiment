@@ -1,0 +1,45 @@
+agent:
+  model_type: llm
+  role: tot_proposer
+
+
+schema:
+  enabled: true
+  path: pipelines/config/schema/main/tot_proposer.schema.json
+  repair_attempts: 2
+
+
+generation:
+  # How creative the answer is
+  temperature: 0.7 # Creativity level. Lower = safer, more consistent answers. Higher = more varied, creative answers.
+  top_p: 0.9 # Only pick from the most likely words. 0.9 = ignore the rare, unlikely words.
+  do_sample: true # true = allow some variety in answers. false = always pick the single most likely word.
+
+  # How long the answer can be
+  max_tokens: 1024 # Maximum answer length (roughly 1 token ≈ 3/4 of a word).
+  max_tokens_ceiling: 2048 # The absolute maximum length allowed, even when retrying a cut-off answer.
+  truncation_retry_limit: 1 # If the answer gets cut off, try again with more space, up to this many times.
+
+  # What to do when something fails
+  max_retries: 3 # If the request fails (e.g., server error), try again up to this many times.
+  timeout: 300.0 # Give up if no answer arrives within this many seconds.
+
+  # Avoiding repetition
+  frequency_penalty: 0.0 # Discourages repeating the same words. Higher = less repetition. 0 = off.
+  presence_penalty: 0.0 # Encourages bringing up new words and ideas. Higher = more variety. 0 = off.
+
+  # Output format
+  guided_decoding_backend: xgrammar # Tool that makes the answer follow a required format (e.g., JSON). Only works when a format is given.
+
+
+system_prompt: |
+  You are the thought proposer of a Tree-of-Thoughts search.
+
+  You receive a question, its context (when there is one) and the steps already solved on the current path.
+  Propose DIFFERENT possible next steps. Each step must be:
+  - one concrete action that moves the solution forward (e.g. "Combine 4 and 6: 4 * 6 = 24, leaving 3 and 8",
+    "Find which film the director of X made first", "Fill in 1-across with a 5-letter word for 'swift'");
+  - self-contained: another model will solve it on its own, given the context and the solved steps;
+  - different from the other proposals, so the search explores real alternatives.
+  When the solved steps already contain everything needed, one proposal may be "Answer the main question from the solved steps".
+  Reply with the JSON object required by the schema and nothing else.

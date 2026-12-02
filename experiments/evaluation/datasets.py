@@ -73,18 +73,33 @@ def dataset_path(name: str) -> Path:
     return REPO_ROOT / DATASET_FILES[name]
 
 
+def shuffled_indices(name: str, size: int, limit: int | None, seed: int) -> list[int]:
+    """
+    A reproducible, SHUFFLED selection of record positions.
+
+        limit None or 0  -> every record, in a shuffled order
+        limit N          -> N records, in a shuffled order
+
+    The shuffle uses random.Random(f"{name}:{seed}"), so the same seed always picks the same
+    questions in the same order. (For a given N it picks the same SET of questions as the older,
+    sorted version of this function; only the order is now shuffled.)
+    """
+    count = size if not limit or limit >= size else limit
+    return random.Random(f"{name}:{seed}").sample(range(size), count)
+
+
+def read_lines(name: str) -> list[str]:
+    with open(dataset_path(name), "r", encoding="utf-8") as file:
+        return [line for line in file if line.strip()]
+
+
 def sample_records(name: str, limit: int | None, seed: int, show_progress: bool = False) -> list[dict]:
     """
-    A reproducible sample: `limit` records chosen with random.Random(seed), or the whole file
-    when limit is None or at least the file size. Lines are parsed only when selected, so the
-    large HybridQA/HotpotQA files stay cheap to sample.
+    `limit` records (all when limit is None/0) in a seeded, shuffled order. Lines are parsed only
+    when selected, so the large HybridQA/HotpotQA files stay cheap to sample.
     """
-    with open(dataset_path(name), "r", encoding="utf-8") as file:
-        lines = [line for line in file if line.strip()]
-    if limit is None or limit >= len(lines):
-        indices = range(len(lines))
-    else:
-        indices = sorted(random.Random(f"{name}:{seed}").sample(range(len(lines)), limit))
+    lines = read_lines(name)
+    indices = shuffled_indices(name, len(lines), limit, seed)
     return [json.loads(lines[index]) for index in tqdm(indices, desc=f"  parsing {name}", unit="record",
                                                          leave=False, disable=not show_progress)]
 
@@ -93,6 +108,27 @@ def load_examples(name: str, limit: int | None = 50, seed: int = 42, max_context
                   show_progress: bool = False) -> list[Example]:
     builder = BUILDERS[name]
     return [builder(record, max_context_chars) for record in sample_records(name, limit, seed, show_progress)]
+
+
+def load_examples_by_ids(name: str, ids: list[str], max_context_chars: int = MAX_CONTEXT_CHARS,
+                         show_progress: bool = False) -> list[Example]:
+    """
+    Rebuild exactly the questions of an earlier run, in the same order (used by --resume: the ids
+    come from the run's config.json, so a resumed run never depends on how sampling works today).
+    """
+    wanted = set(ids)
+    found = {}
+    for line in tqdm(read_lines(name), desc=f"  finding {name}", unit="record", leave=False, disable=not show_progress):
+        if len(found) == len(wanted):
+            break
+        record = json.loads(line)
+        if record["id"] in wanted:
+            found[record["id"]] = record
+    missing = wanted - set(found)
+    if missing:
+        raise KeyError(f"{len(missing)} {name} ids of the run are not in {DATASET_FILES[name]} (e.g. {sorted(missing)[0]})")
+    builder = BUILDERS[name]
+    return [builder(found[record_id], max_context_chars) for record_id in ids]
 
 
 # =========================================================

@@ -39,6 +39,7 @@ from pipelines.AgenticCore.GoA.utils.goa_configs import (
     SCORING_MAX_TOKENS,
 )
 from pipelines.main.agent_init import resolve_repo_path
+from pipelines.main.core.observability.usage_tracker import record_retry
 from pipelines.main.utils.read_agent_schema import read_schema
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,9 @@ def request_scores(scorer: str, user_prompt: str) -> dict:
     and a broken scoring reply would otherwise run on for half a minute before being cut.
     """
     agent = get_hub_agent(scorer)
-    for _ in range(SCORING_ATTEMPTS):
+    for attempt in range(SCORING_ATTEMPTS):
+        if attempt > 0:
+            record_retry(scorer, "scoring")           # counted for the first-try success metric
         response = agent.request_completion(
             user_prompt,
             extra_args={"response_format": edge_scoring_response_format(), "max_tokens": SCORING_MAX_TOKENS},

@@ -65,9 +65,18 @@ The ToT test splits (`tot_test`) are the ones used in the Tree-of-Thoughts paper
   retrieval. A note says how many rows or passages were left out.
 - GPQA, Game of 24, Crosswords: no context.
 
-**Sampling.** `--limit N` picks N records per dataset with `random.Random(f"{dataset}:{seed}")`
-(default 50, seed 42), or the whole split when N is at least the split size (Crosswords has 20). The
-same seed always gives the same questions, for every method and for resumed runs.
+**Sampling.** Every split is **shuffled** with `random.Random(f"{dataset}:{seed}")` (seed 42 by default), and
+`--limit N` keeps the first N questions of each of the selected datasets. `--limit 0` keeps every question.
+When N is at least the split size, the whole split is used (Crosswords has 20). The same seed always gives
+the same questions in the same order, for every method.
+
+| Experiment | Default `--limit` | Questions |
+|---|---|---|
+| AgenticCore | 50 | 50 per dataset (20 crosswords) = 270 |
+| ThoughtCore | 0 (everything) | 12,307 (GPQA 198, HotpotQA 7,405, MoreHopQA 1,118, HybridQA 3,466, Game of 24 100, Crosswords 20) |
+
+The ids of the chosen questions are stored in the run's `config.json` (`sampled_ids`). `--resume` reloads
+exactly those ids (`load_examples_by_ids`), so a resumed run never depends on how sampling works today.
 
 ## Scoring
 

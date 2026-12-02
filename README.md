@@ -10,13 +10,16 @@ Experiments on structured LLM reasoning and multi-agent collaboration, all run o
 2. **AgenticCore** — does **Graph-of-Agents (GoA)** beat **Mixture-of-Agents (MoA)** and a
    **single reasoning agent**?
 
-The AGoT paper does not say how a thought is processed into an answer. This project uses **GoA as AGoT's
-thought processor**, so GoA, MoA and the single agent are built and compared first.
+None of the thought-scheme papers says how a thought is processed into an answer. This project uses the three
+AgenticCore methods as **thought processors**, so every ThoughtCore scheme is run three times: `agot-goa`,
+`agot-moa`, `agot-reasoning`, `tot-goa`, and so on (5 schemes × 3 processors = 15 methods).
 
 | Part | Status |
 |---|---|
 | AgenticCore: GoA, MoA, reasoning agent, benchmark harness | ✅ implemented: [docs/AgenticCore.md](docs/AgenticCore.md) |
-| ThoughtCore: IO, CoT, SC-CoT, ToT, AGoT | 🚧 planned: [docs/ThoughtCore.md](docs/ThoughtCore.md) |
+| ThoughtCore: IO, CoT, SC-CoT, ToT, AGoT × {GoA, MoA, reasoning} | ✅ implemented: [docs/ThoughtCore.md](docs/ThoughtCore.md) |
+| Metrics, progress output, checkpointing | [docs/metrics.md](docs/metrics.md) |
+| Diagram service: compare runs and models (TTFT, throughput, latency, accuracy) | [docs/services.md](docs/services.md) |
 
 Benchmarks: GPQA-diamond, HotpotQA (distractor), MoreHopQA, HybridQA, Game of 24 and Mini Crosswords
 (see [docs/datasets.md](docs/datasets.md)). Every benchmark ships its own evidence, so **no pipeline has a
@@ -35,14 +38,17 @@ pipelines/
   AgenticCore/MoA/           Mixture-of-Agents (LangGraph): proposer layers -> aggregator; configs/agents.yaml
   AgenticCore/reasoning/     single reasoning agent
   AgenticCore/common/        helpers shared by the three methods
-  ThoughtCore/               IO / CoT / ToT / AGoT (planned)
+  ThoughtCore/               IO, CoT, SC_CoT, ToT (LangGraph BFS), AGoT (LangGraph + nested graphs);
+                             common/ = processor dispatch (GoA/MoA/reasoning), controller agents, voting, prompts
+  main/core/observability/   usage + retry tracking, vLLM /metrics scraper (TTFT, throughput)
 experiments/
-  test_run_agenticcore.py    GoA vs MoA vs reasoning agent: accuracy, latency, cost -> JSON + figures
-  evaluation/                datasets, scorers, metrics, plots, mock LLM (shared with ThoughtCore)
-  test_run_thoughtcore.py    (planned)
+  test_run_agenticcore.py    GoA vs MoA vs reasoning agent
+  test_run_thoughtcore.py    IO / CoT / SC-CoT / ToT / AGoT x GoA / MoA / reasoning
+  evaluation/                runner (loop, checkpoint, progress), datasets, scorers, metrics, plots, mock LLM
+services/diagrams/           compare finished runs / models: figures + comparison.md
 tests/                       unit tests + mock end-to-end runs (no GPU needed)
 utils/                       download_datasets.py, download_model.py
-docs/                        AgenticCore.md, ThoughtCore.md, datasets.md
+docs/                        AgenticCore.md, ThoughtCore.md, metrics.md, services.md, datasets.md
 docker-compose.yaml          the vLLM server (port 15000)
 ```
 
@@ -100,6 +106,17 @@ python -m pipelines.AgenticCore.MoA.MoA_pipeline "Which is larger, 2^10 or 10^3?
 python -m pipelines.AgenticCore.reasoning.reasoning_pipeline "Which is larger, 2^10 or 10^3? In 'final_answer' give only the number."
 ```
 
+The ThoughtCore schemes take `--processor goa|moa|reasoning` (and the GoA/MoA settings):
+
+```bash
+python -m pipelines.ThoughtCore.AGoT.AGoT_pipeline "Which is larger, 2^10 or 10^3? In 'final_answer' give only the number." --processor reasoning
+```
+
+```bash
+python -m pipelines.ThoughtCore.ToT.ToT_pipeline "Which is larger, 2^10 or 10^3? In 'final_answer' give only the number." --processor goa --k 3
+```
+
+The IO, CoT and SC-CoT demos are `pipelines.ThoughtCore.IO.IO_pipeline`, `pipelines.ThoughtCore.CoT.CoT_pipeline` and `pipelines.ThoughtCore.SC_CoT.SC_CoT_pipeline`.
 Add `--context-file file.txt` to pass evidence and `--save out.json` to keep the full result. From Python:
 
 ```python
@@ -118,7 +135,8 @@ By default this runs GoA (k = 10, τ = 0.7, mean pooling), MoA (10 fixed propose
 and the single reasoning agent on 50 questions per dataset (all 20 crosswords), seed 42: 270 questions
 per method. Questions run one at a time, so latency is per question. A tqdm progress bar shows the
 current method and dataset, the time remaining and each method's running accuracy. GoA makes up to about 40 LLM calls
-per question, MoA 21 and the single agent 1, so a full run takes hours. Useful options:
+per question, MoA 21 and the single agent 1, so a full run takes hours. Every question prints a line with its
+gold and predicted answer, and every finished question is checkpointed in `logs/checkpoint.jsonl`. Useful options:
 
 | Option | Effect |
 |---|---|
@@ -126,7 +144,8 @@ per question, MoA 21 and the single agent 1, so a full run takes hours. Useful o
 | `--methods goa reasoning` | run only some methods |
 | `--k 3 --threshold 0.05` | the GoA paper's settings |
 | `--moa-layers 3` | deeper MoA |
-| `--resume results/agenticcore/<run>` | continue an interrupted run (same settings, same questions) |
+| `--resume latest` or `--resume results/agenticcore/<run>` | continue an interrupted run (same settings, same questions; crashed questions run again unless `--keep-failed`) |
+| `--model-label llama3.1-8b` | name the served model (used by the diagram service to compare models) |
 | `--report-only results/agenticcore/<run>` | recompute metrics, summary and figures |
 | `--save-traces` | keep every agent's intermediate answers (large) |
 | `--mock-llm` | dry run with a fake LLM: checks the wiring without the GPU (accuracies are meaningless) |
@@ -136,19 +155,53 @@ per question, MoA 21 and the single agent 1, so a full run takes hours. Useful o
 Each run writes `results/agenticcore/<run>/`:
 
 ```
-config.json                 arguments, git commit, served model, sampled question ids
-predictions/<method>.jsonl  one line per question: prediction, gold, scores, latency, stage timings, tokens, calls, errors
+config.json                 arguments, git commit, served model (+ label), sampled question ids
+predictions/<method>.jsonl  one line per question: prediction, gold, scores, latency, stage timings, tokens, calls,
+                            retries, vLLM server metrics, errors
 metrics.json                all metrics
 summary.md                  headline tables
-figures/                    accuracy_by_dataset, latency_by_dataset, accuracy_vs_latency, cost_per_item, stage_latency (PNG)
+figures/                    accuracy, latency, trade-off, cost, stage latency, reliability, server metrics (PNG)
+logs/checkpoint.jsonl       one line per finished question (what --resume reads)
 logs/                       pipeline.log (warnings, fallbacks) + per-call LLM and per-node logs
 ```
 
 **Metrics.** Primary: **accuracy** (each dataset's primary score, with a 95% bootstrap CI; macro and
-micro averages) and **latency** (seconds per question: mean, median, p95). Secondary: EM/F1, crossword
-letter/word/solved rates, tokens and LLM calls per question, accuracy per 1K tokens, failure rate,
-seconds per pipeline stage, GoA graph statistics, and paired per-item comparisons (GoA − MoA,
-GoA − reasoning) with CIs and win/tie/loss counts. Details: [docs/AgenticCore.md](docs/AgenticCore.md).
+micro averages) and **latency** (seconds per question: mean, median, p95).
+
+- **Reliability:** success rate and **first-try success rate**: no JSON-repair, truncation, HTTP or scoring
+  retry, and no fallback.
+- **Calibration:** Brier score, ECE.
+- **Cost:** tokens, calls, accuracy per 1K tokens and per minute.
+- **Server (from vLLM `/metrics`):** TTFT, time per output token, request latency, generation/prompt
+  throughput, prefix-cache hit rate.
+- **Comparisons:** paired comparisons with CIs, win/tie/loss and McNemar p-values.
+
+Definitions: [docs/metrics.md](docs/metrics.md).
+
+## Running the ThoughtCore experiment
+
+```bash
+python -m experiments.test_run_thoughtcore --limit 20
+```
+
+This runs the 15 methods (IO, CoT, SC-CoT, ToT, AGoT × GoA, MoA, reasoning) on 20 shuffled questions from each
+of the 6 datasets. **Without `--limit`, every question of every split runs (12,307).** That takes a very long
+time, so use the checkpoint: stop with Ctrl-C at any point and continue with `--resume latest`. Questions run in
+blocks (one per dataset, every method on the block), so a stopped run is balanced over datasets and methods.
+Useful options: `--schemes io agot`, `--processors reasoning`, `--k 3` (GoA inside every thought), `--sc-chains`,
+`--tot-depth/--tot-proposals/--tot-breadth`, `--agot-max-depth/--agot-max-layers/--agot-max-nodes`, plus the
+AgenticCore options above. Output goes to `results/thoughtcore/<run>/`, with extra scheme × processor heatmaps.
+Details and cost per question: [docs/ThoughtCore.md](docs/ThoughtCore.md).
+
+## Comparing runs and models
+
+```bash
+python -m services.diagrams --runs results/agenticcore/<run A> results/agenticcore/<run B> --out figures/compare
+```
+
+This draws TTFT, time per output token, throughput, latency, accuracy, reliability, tokens and calibration,
+with one bar per run, plus distributions and a `comparison.md` table. Start each run with `--model-label` to name
+its model. See [docs/services.md](docs/services.md).
 
 `results/` is git-ignored. Keep it that way: GPQA questions must not be published.
 
@@ -159,7 +212,9 @@ python -m pytest tests
 ```
 
 The tests cover the scorers, dataset loading and the HybridQA context cap, the GoA graph maths, every
-agent config against the template, and full GoA/MoA/reasoning runs on the mock LLM. No GPU is needed.
+agent config against the template, full GoA/MoA/reasoning runs and every ThoughtCore scheme on the mock LLM
+(including AGoT's DAG and nesting rules), the checkpoint and resume, the new metrics, the vLLM `/metrics` parser
+(against a fake endpoint), and the diagram service. No GPU is needed.
 
 ## References
 

@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "thoughts": {
+      "type": "array",
+      "description": "Different possible NEXT steps. Each one is a single, concrete, self-contained step. The exact number is set at runtime (maxItems).",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "thoughts"
+  ],
+  "additionalProperties": false
+}

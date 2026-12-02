@@ -8,8 +8,9 @@ AgenticCore holds the three "answer processors" compared in the second research 
 | **MoA** — Mixture-of-Agents | `pipelines/AgenticCore/MoA/` | Wang et al., 2024 (arXiv 2406.04692). Fixed proposers answer in layers; each layer reads every answer of the previous layer; an aggregator writes the final answer. |
 | **Reasoning agent** | `pipelines/AgenticCore/reasoning/` | One agent, one call, step-by-step reasoning. The no-collaboration baseline. |
 
-GoA is also the planned *thought processor* for AGoT (see [ThoughtCore.md](ThoughtCore.md)): AGoT will hand
-its thoughts to `run_goa(query, context)`.
+The three methods are also the *thought processors* of ThoughtCore (see [ThoughtCore.md](ThoughtCore.md)): every
+thought scheme (IO, CoT, SC-CoT, ToT, AGoT) hands its thoughts to `run_goa`, `run_moa` or `run_reasoning`
+through `pipelines/ThoughtCore/common/processors.py`.
 
 ## No retrieval
 
@@ -39,7 +40,7 @@ Every result contains:
 | `final_answer` | `{"final_answer", "answer", "confidence", "reasoning", "method", ...}`. **`final_answer["final_answer"]` is the short answer that gets scored.** |
 | `latency` | wall-clock seconds for the whole question |
 | `timings` | seconds per pipeline stage (GoA: 6 stages; MoA: `proposer_layer_1..L`, `aggregate`) |
-| `usage` | `{"calls", "prompt_tokens", "completion_tokens", "total_tokens", "by_role"}` for this question |
+| `usage` | `{"calls", "prompt_tokens", "completion_tokens", "total_tokens", "retries", "truncated_calls", "failed_calls", "by_role"}` for this question |
 | `errors` | non-fatal warnings (an agent failed and a fallback was used) |
 | `agent_outputs` | every agent's answer at every stage/layer |
 
@@ -182,9 +183,13 @@ and Crosswords, 1.05 removed every loop and kept the answers parseable.
 ## Shared infrastructure (`pipelines/main`)
 
 - `agent_init.LLMAgent` wraps the OpenAI-compatible vLLM endpoint (`LLM_URL`, default
-  `http://localhost:15000/v1`). It handles structured output, JSON repair and truncation retries.
-  Relative paths in agent YAMLs resolve against the repository root.
-- `core/observability/usage_tracker.py` counts calls and tokens per question (`with track_usage() as u`).
+  `http://localhost:15000/v1`). It handles structured output, JSON repair, truncation retries and HTTP retries
+  (`send_request`). Every retry is counted. Relative paths in agent YAMLs resolve against the repository root.
+- `core/observability/usage_tracker.py` counts calls, tokens and retries per question (`with track_usage() as u`).
+  Nested trackers are allowed. When processor runs happen in parallel, only the outermost tracker (the whole
+  question) is exact.
+- `core/observability/vllm_metrics.py` reads vLLM's Prometheus `/metrics` before and after each question to get
+  the server-side TTFT, time per output token, throughput and prefix-cache hits (see [metrics.md](metrics.md)).
 - `core/decorators` write per-call (`llm_metrics.jsonl`) and per-node (`node_metrics.jsonl`) logs. The
   experiment redirects them to `results/.../<run>/logs/`.
 
@@ -201,16 +206,26 @@ relevance, edges, how every answer changed, timings and token usage.
 
 ## The experiment
 
-`experiments/test_run_agenticcore.py` runs the three methods on the same sampled questions; see the
-README for usage. The metrics:
+`experiments/test_run_agenticcore.py` runs the three methods on the same sampled questions (50 per dataset by
+default, shuffled with seed 42). The loop is shared with ThoughtCore (`experiments/evaluation/runner.py`):
 
-- **Primary:** accuracy (the dataset's primary score; mean with a 95% bootstrap CI) and latency
-  (seconds per question: mean, median, p95).
-- **Secondary:** EM/F1 and the crossword letter/word/solved rates; tokens (prompt, completion,
-  total) and LLM calls per question; accuracy per 1K tokens; failure and warning rates; seconds per
-  pipeline stage; GoA graph statistics (graph size, pruned agents, how often each agent is selected);
-  paired comparisons on the same items (GoA − MoA, GoA − reasoning, MoA − reasoning: mean
-  difference, 95% CI, wins/ties/losses).
+- **Progress:** a tqdm bar and one line per question, with the gold and predicted answers:
+  `[12/270] goa gpqa recXYZ score=1.00 gold=A pred=A | latency=43.9s calls=34 retries=0 ttft=0.21s`.
+- **Checkpoint:** `<run>/logs/checkpoint.jsonl` gets one line per finished question. `--resume latest` (or
+  `--resume <run dir>`) continues after a crash or Ctrl-C, and runs questions that crashed again.
+- **Metrics:**
+  - *Primary:* accuracy (95% bootstrap CI; macro and micro) and latency (mean, median, p95).
+  - *Reliability:* success rate, **first-try success rate** (no retry and no fallback), retry and truncation
+    rates, fallback rate.
+  - *Calibration:* Brier score, ECE, overconfidence.
+  - *Cost:* tokens, calls, accuracy per 1K tokens and per minute, seconds per stage.
+  - *Server (vLLM):* TTFT, time per output token, request latency, throughput, prefix-cache hit rate.
+  - *GoA graph statistics.*
+  - *Paired comparisons* with CIs, win/tie/loss counts and an exact McNemar p-value.
+
+  All definitions are in [metrics.md](metrics.md).
+- **Model comparison:** start each run with `--model-label NAME`, then compare runs with `python -m services.diagrams`
+  ([services.md](services.md)).
 
 Questions run one at a time and, by default, one method over all questions before the next
 (`--order method-major`). That stops vLLM's prefix cache from carrying one method's context into another

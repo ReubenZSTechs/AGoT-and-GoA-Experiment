@@ -4,19 +4,20 @@ load_dotenv()
 import os
 
 from pathlib import Path
-from openai import OpenAI
+from openai import APIConnectionError, InternalServerError, OpenAI, RateLimitError
 from typing import Optional, Union
 
 from pipelines.main.utils.read_agent_config import read_config
 from pipelines.main.utils.read_agent_schema import read_schema
 from pipelines.main.core.decorators.log_llm_call import log_process_call, log_stream_call
 from pipelines.main.core.exceptions.AgentExceptions import SchemaValidationError, AgentCallError, LLMOutputTruncatedError
-from pipelines.main.core.observability.usage_tracker import record_usage
+from pipelines.main.core.observability.usage_tracker import record_event, record_retry, record_usage
 
 import yaml
 import logging
 import json
 import threading
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,11 @@ CONFIG = {
 }
 
 REQUIRED_AGENT_KEYS = ["model_type", "role"]
+
+# Temporary server problems that are worth sending the same request again for.
+# (APITimeoutError is a subclass of APIConnectionError, so time-outs are included.)
+RETRYABLE_HTTP_ERRORS = (APIConnectionError, InternalServerError, RateLimitError)
+HTTP_BACKOFF_SECONDS = 1.0      # wait 1s, 2s, 4s, ... between HTTP retries
 
 
 class LLMManager:
@@ -130,11 +136,14 @@ class LLMAgent:
         self.agent_model = bridge['SERVED_MODEL_NAME']
         self.model_name = self.agent_model  # read by the logging decorators
 
+        # HTTP retries are done by send_request() below, not silently inside the OpenAI client,
+        # so that every retry is counted (usage["retries"]["http"]) for the first-try success metric.
+        self.max_http_retries = int(self.agent_generation_config.get("max_retries", CONFIG['DEFAULT_SETTINGS']['MAX_RETRIES']))
         self.client = OpenAI(
             base_url=self.agent_url,
             api_key=os.getenv("VLLM_API_KEY", "not-needed"),
             timeout=self.agent_generation_config.get("timeout", CONFIG['DEFAULT_SETTINGS']['TIMEOUT']),
-            max_retries=self.agent_generation_config.get("max_retries", CONFIG['DEFAULT_SETTINGS']['MAX_RETRIES'])
+            max_retries=0
         )
 
         self.last_usage = None
@@ -250,6 +259,25 @@ class LLMAgent:
         return json.loads(cleaned)
 
 
+    def send_request(self, request_kwargs: dict):
+        """
+        Send one request to the vLLM server. If the server has a temporary problem (connection error,
+        time-out, 5xx, 429), wait and send it again, up to `max_retries` times. Every retry is
+        recorded with record_retry(role, "http").
+        """
+        for attempt in range(self.max_http_retries + 1):
+            try:
+                return self.client.chat.completions.create(**request_kwargs)
+            except RETRYABLE_HTTP_ERRORS as exep:
+                if attempt >= self.max_http_retries:
+                    raise
+                wait = HTTP_BACKOFF_SECONDS * 2 ** attempt
+                record_retry(self.agent_role, "http")
+                logger.warning(f"Agent with role {self.agent_role}: server error ({type(exep).__name__}); retrying in {wait:.0f}s "
+                               f"(retry {attempt + 1} of {self.max_http_retries})")
+                time.sleep(wait)
+
+
     @log_process_call
     def request_completion(self, user_prompt: str, extra_args: Optional[dict]=None, error_throwback_msg: dict=None, structured: bool=True):
         """Send one chat completion request and return the full response object (e.g. to read logprobs)."""
@@ -257,9 +285,10 @@ class LLMAgent:
         request_kwargs = self.build_request_kwargs(msg_payload, extra_args, structured=structured)
 
         try:
-            response = self.client.chat.completions.create(**request_kwargs)
+            response = self.send_request(request_kwargs)
 
         except Exception as exep:
+            record_event(self.agent_role, "failed")
             error_msg = str(exep)
 
             if "context" in error_msg and ("length" in error_msg or "token" in error_msg):
@@ -271,6 +300,8 @@ class LLMAgent:
         self.last_usage = response.usage
         self.last_finish_reason = response.choices[0].finish_reason
         record_usage(self.agent_role, response.usage)
+        if self.last_finish_reason == "length":
+            record_event(self.agent_role, "truncated")
 
         return response
 
@@ -313,6 +344,7 @@ class LLMAgent:
 
                 truncation_attempt += 1
                 token_budget = min(int(token_budget * 1.6), token_ceiling)
+                record_retry(self.agent_role, "truncation")
                 error_throwback_msg = None
                 logger.warning(f"Agent with role {self.agent_role} has truncated output. Attempting to repair with increased tokens.\nNew token budget={token_budget} ; Attempt {truncation_attempt}")
 
@@ -326,6 +358,8 @@ class LLMAgent:
             except json.JSONDecodeError as exep:
                 last_error = exep
                 json_attempt += 1
+                if json_attempt <= json_attempt_limit:
+                    record_retry(self.agent_role, "json_repair")
                 logger.warning(f"Agent with role {self.agent_role} returned unparseable JSON on attempt {json_attempt}. Detailed error:\n{exep}")
 
                 error_throwback_msg = [

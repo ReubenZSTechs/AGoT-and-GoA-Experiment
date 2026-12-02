@@ -29,14 +29,21 @@ def fake_value(schema: dict, name: str, prompt: str, rng: random.Random):
         if name == "scores":                                  # edge scoring: one score per response id
             ids = re.findall(r"\bR\d+\b", prompt.split("response ids:")[-1]) or ["R1"]
             return [{"response_id": rid, "score": round(rng.random(), 2)} for rid in dict.fromkeys(ids)]
+        if name == "parents":                                 # AGoT edges: pick from the node ids shown in the prompt
+            ids = list(dict.fromkeys(re.findall(r"\b[\w.]*L\d+N\d+\b", prompt.split("Existing node ids:")[-1])))
+            return rng.sample(ids, min(len(ids), rng.randint(0, 2))) if ids else []
         items = schema.get("items", {})
         count = schema.get("maxItems", 2)
         if "enum" in items:
             return rng.sample(items["enum"], min(count, len(items["enum"])))
+        if name == "thoughts":                                # ToT proposals / AGoT layers: as many as allowed
+            return [fake_value(items, "thought", prompt, rng) for _ in range(count)]
         return [fake_value(items, name, prompt, rng) for _ in range(min(count, 2))]
+    if kind == "boolean":
+        return rng.random() < 0.25                            # is_final / is_complex: mostly false
     if kind in ("number", "integer"):
         return round(rng.random(), 2)
-    if name == "final_answer":
+    if name in ("final_answer", "draft_answer"):
         if "letter of the correct option" in prompt:
             return rng.choice("ABCD")
         if "Game of 24" in prompt:
@@ -44,7 +51,7 @@ def fake_value(schema: dict, name: str, prompt: str, rng: random.Random):
         if "mini crossword" in prompt:
             return " ".join("".join(rng.choice("AEIOURSTLN") for _ in range(5)) for _ in range(5))
         return rng.choice(["yes", "no", "4", "Martha Coolidge"])
-    return f"mock {name}"
+    return f"mock {name} {rng.randint(1, 999)}"
 
 
 def fake_request_completion(self, user_prompt, extra_args=None, error_throwback_msg=None, structured=True):

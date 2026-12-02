@@ -1,0 +1,45 @@
+{
+  "type": "object",
+  "properties": {
+    "strategy": {
+      "type": "string",
+      "description": "One or two sentences: the plan for this layer of thoughts."
+    },
+    "thoughts": {
+      "type": "array",
+      "description": "The new thoughts of this layer (at most the number asked for, set at runtime with maxItems).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "thought": {
+            "type": "string",
+            "description": "One self-contained sub-question or step to work out."
+          },
+          "parents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of existing thoughts whose results this thought builds on (empty in the first layer)."
+          },
+          "is_final": {
+            "type": "boolean",
+            "description": "true only when this thought answers the WHOLE question from the results already available."
+          }
+        },
+        "required": [
+          "thought",
+          "parents",
+          "is_final"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "strategy",
+    "thoughts"
+  ],
+  "additionalProperties": false
+}

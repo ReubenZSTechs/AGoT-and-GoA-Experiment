@@ -24,13 +24,13 @@ A tqdm bar shows the current method and dataset, the time left, and the running 
 per question:
 
 ```
-[12/270] goa            gpqa       recXYZ                   score=1.00 gold=A pred=A | latency=43.9s calls=34 retries=0 ttft=0.21s
-[13/270] goa            game24     game24-977               score=0.00 gold=3 5 7 10 pred=4 * 6 | latency=51.2s calls=38 retries=2
+[12/270] goa            gpqa       gold=A pred=A | latency=43.9s
+[13/270] goa            game24     gold=3 5 7 10 pred=4 * 6 | latency=51.2s
 ```
 
 `gold` and `pred` are cut to 30 characters. Game of 24 shows its four numbers, and crossword grids are shown as
-5 rows. `retries` is the total over all kinds. `ttft` appears when vLLM metrics are available, and `warnings=N`
-appears when fallbacks were used.
+5 rows. A crashed question shows `pred=FAILED <error>`. Scores, calls, retries, TTFT and warnings are not printed,
+but they are still stored per question in `predictions/*.jsonl` and summarised in `metrics.json`.
 
 ## Checkpointing
 

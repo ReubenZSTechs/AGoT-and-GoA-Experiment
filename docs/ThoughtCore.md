@@ -187,14 +187,16 @@ python -m experiments.test_run_thoughtcore --limit 20
 | `--schemes io agot --processors reasoning` | run only some cells of the grid |
 | `--k 3 --threshold 0.05` | GoA settings used for every thought (default k = 10, τ = 0.7, as in AgenticCore) |
 | `--sc-chains`, `--tot-depth/--tot-proposals/--tot-breadth`, `--agot-max-depth/--agot-max-layers/--agot-max-nodes` | scheme sizes |
-| `--order block-major` (default) | blocks of one question per dataset; every method runs over a block before the next block starts |
+| `--order method-major` (default) | one method over every question of every dataset (GPQA first, then HotpotQA, …), then the next method |
+| `--order block-major` | blocks of one question per dataset; every method runs over a block before the next block starts |
 | `--resume latest` / `--resume <run dir>` | continue a stopped run, see [metrics.md](metrics.md#checkpointing) |
 | `--model-label NAME`, `--mock-llm`, `--report-only`, `--save-traces`, `--show-warnings`, `--no-progress` | as in AgenticCore |
 
-The default order is block-major. A run stopped at any point therefore has the same questions for every method,
-spread over every dataset. Between two methods on the same question the server works through the other questions
-of the block, which pushes that question out of vLLM's prefix cache. The *prefix-cache hit rate* in the server
-metrics shows how well this worked. For strict latency comparisons, start vLLM with `--no-enable-prefix-caching`.
+The default order is method-major, as in AgenticCore: io-goa answers all of GPQA, then all of HotpotQA, and so on,
+before io-moa starts. A method's runs on one question are far apart, so vLLM's prefix cache does not carry one
+method's context into another method's latency. Because of this order, a run stopped early has results for the first
+methods only. Use `--order block-major` if you want a stopped run to be balanced over methods and datasets. For strict
+latency comparisons, start vLLM with `--no-enable-prefix-caching`.
 
 Output: `results/thoughtcore/<run>/` with the same files as AgenticCore, plus `figures/thoughtcore_heatmaps.png`
 (scheme × processor: accuracy, latency, tokens, first-try success), `thoughtcore_accuracy_bars.png` and

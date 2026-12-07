@@ -21,6 +21,8 @@ Usage (from the repository root; start the model first with `docker compose up -
 
     python -m experiments.test_run_thoughtcore                                  # everything: all questions of all 6 datasets
     python -m experiments.test_run_thoughtcore --limit 20                       # 20 shuffled questions per dataset
+                                                                                # (20 x 6 = 120 questions, each run by all 15
+                                                                                #  methods -> 1800 method-question jobs)
     python -m experiments.test_run_thoughtcore --schemes io agot --processors reasoning --limit 5
     python -m experiments.test_run_thoughtcore --resume latest                  # continue after a stop or crash
     python -m experiments.test_run_thoughtcore --report-only results/thoughtcore/<run_id>

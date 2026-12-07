@@ -435,7 +435,10 @@ def run_experiment(experiment: Experiment, args) -> int:
     all_jobs = build_jobs(methods, examples, args.order)
     jobs = [(m, e) for m, e in all_jobs if (m, e.dataset, e.id) not in skip]
     retrying = sum((m, e.dataset, e.id) in checkpoint.failed() for m, e in jobs)
-    print(f"Run directory: {run_dir}\nModel: {model['label']} | {len(all_jobs)} method-question pairs, {len(jobs)} to do"
+    per_dataset = ", ".join(f"{name} {len(items)}" for name, items in examples.items())
+    n_questions = sum(len(items) for items in examples.values())
+    print(f"Run directory: {run_dir}\nModel: {model['label']} | {n_questions} questions ({per_dataset}) "
+          f"x {len(methods)} methods\n    = {len(all_jobs)} method-question pairs, {len(jobs)} to do"
           + (f" ({len(all_jobs) - len(jobs)} already done)" if len(jobs) < len(all_jobs) else "")
           + (f", {retrying} of them crashed before and run again" if retrying else "")
           + f"\nCheckpoint: {checkpoint.path}")

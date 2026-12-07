@@ -15,7 +15,8 @@ Every thought scheme is combined with every AgenticCore processor, giving 15 met
     agot         agot-goa       agot-moa       agot-reasoning      adaptive graph (d_max 1, l_max 3, n_max 3)
 
 All methods get the same questions, context and answer-format instruction, on the same vLLM model.
-Questions run one at a time.
+Questions run one at a time, one method at a time: io-goa over every GPQA question, then every HotpotQA
+question, ... then io-moa, and so on (--order method-major; use --order block-major for the old interleaving).
 
 Usage (from the repository root; start the model first with `docker compose up -d llm`):
 
@@ -142,7 +143,7 @@ def parse_args(argv=None):
     parser.add_argument("--schemes", nargs="+", choices=ALL_SCHEMES, default=ALL_SCHEMES, help="thought schemes")
     parser.add_argument("--processors", nargs="+", choices=ALL_PROCESSORS, default=ALL_PROCESSORS,
                         help="how each thought is processed")
-    add_common_arguments(parser, default_limit=0, default_order="block-major", default_out="results/thoughtcore")
+    add_common_arguments(parser, default_limit=0, default_order="method-major", default_out="results/thoughtcore")
 
     processor = parser.add_argument_group("processor settings (used for every thought)")
     processor.add_argument("--k", type=int, default=DEFAULT_K, help="GoA: agents per thought")

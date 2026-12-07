@@ -305,27 +305,14 @@ def preview(value, dataset: str = "") -> str:
     return text if len(text) <= PREVIEW_CHARS else text[: PREVIEW_CHARS - 1] + "…"
 
 
-def total_retries(record: dict) -> int:
-    return sum((record.get("usage") or {}).get("retries", {}).values())
-
-
 def format_progress_line(number: int, total: int, record: dict) -> str:
     """
-    [12/270] goa       gpqa       rec123   score=1.00 gold=A pred=A | latency=43.9s calls=34 retries=0 ttft=0.21s
+    [12/4050] io-goa         gpqa       gold=A pred=B | latency=43.9s
+    (scores, calls, retries, TTFT and warnings are still stored in predictions/*.jsonl and metrics.json)
     """
-    if record["failed"]:
-        status = "FAILED " + record["errors"][0][:80]
-    else:
-        status = (f"score={record['scores']['score']:.2f} gold={preview(record['gold'], record['dataset'])} "
-                  f"pred={preview(record['prediction'])}")
-    details = f"latency={record['latency']:.1f}s calls={(record.get('usage') or {}).get('calls', 0)} retries={total_retries(record)}"
-    ttft = (record.get("server") or {}).get("ttft_mean_s")
-    if ttft is not None:
-        details += f" ttft={ttft:.2f}s"
-    warnings = len(record["errors"]) if record["errors"] and not record["failed"] else 0
-    if warnings:
-        details += f" warnings={warnings}"
-    return f"[{number}/{total}] {record['method']:<14} {record['dataset']:<10} {record['id'][:24]:<24} {status} | {details}"
+    prediction = "FAILED " + record["errors"][0][:80] if record["failed"] else preview(record["prediction"])
+    return (f"[{number}/{total}] {record['method']:<14} {record['dataset']:<10} "
+            f"gold={preview(record['gold'], record['dataset'])} pred={prediction} | latency={record['latency']:.1f}s")
 
 
 # =========================================================

@@ -31,7 +31,10 @@ def test_preview_and_progress_line():
               "scores": {"score": 0.0}, "latency": 3.0, "usage": {"calls": 4, "retries": {"http": 1}}, "errors": [],
               "server": {"ttft_mean_s": 0.25}}
     line = format_progress_line(1, 10, record)
-    assert "gold=A pred=B" in line and "retries=1" in line and "ttft=0.25s" in line
+    assert line.endswith("gold=A pred=B | latency=3.0s")
+    assert "score" not in line and "retries" not in line and "ttft" not in line
+    failed = {**record, "prediction": None, "failed": True, "errors": ["ConnectionError: server down"]}
+    assert "pred=FAILED ConnectionError: server down" in format_progress_line(2, 10, failed)
 
 
 def test_checkpoint_label():

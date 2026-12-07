@@ -210,7 +210,7 @@ relevance, edges, how every answer changed, timings and token usage.
 default, shuffled with seed 42). The loop is shared with ThoughtCore (`experiments/evaluation/runner.py`):
 
 - **Progress:** a tqdm bar and one line per question, with the gold and predicted answers:
-  `[12/270] goa gpqa recXYZ score=1.00 gold=A pred=A | latency=43.9s calls=34 retries=0 ttft=0.21s`.
+  `[12/270] goa gpqa gold=A pred=A | latency=43.9s`.
 - **Checkpoint:** `<run>/logs/checkpoint.jsonl` gets one line per finished question. `--resume latest` (or
   `--resume <run dir>`) continues after a crash or Ctrl-C, and runs questions that crashed again.
 - **Metrics:**

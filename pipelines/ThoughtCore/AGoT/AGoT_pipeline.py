@@ -88,6 +88,33 @@ def generate_layer_node(state: AGoTState) -> dict:
     }
 
 
+def fallback_thought(solved: list[dict]) -> Optional[dict]:
+    """
+    Which solved thought's answer stands in for the graph's answer when answering the graph fails.
+
+    solved   the graph's thoughts that have a result, in the order they were created (layer 1 first).
+             Every node has "id", "layer", "thought", "parents" (ids of the thoughts it builds on),
+             "is_final", "is_complex" and "result" = {"final_answer", "answer", "confidence", ...}
+             ("confidence" may be None).
+    Returns one of them, or None to give up (the error is then raised, as before).
+    """
+    # TODO(human)
+
+
+def answer_graph(state: AGoTState, solved: list[dict], final_thought: Optional[str] = None) -> dict:
+    """answer_graph_question, but if that processor run fails, fall back to a solved thought's answer (reported in `errors`)."""
+    try:
+        return answer_graph_question(state["processor"], state["settings"], state["main_query"], state["graph_query"],
+                                     state["context"], state["background"], solved, final_thought)
+    except Exception as error:
+        fallback = fallback_thought(solved)
+        if fallback is None:
+            raise
+        logger.warning("AGoT graph answer failed, using the answer of %s: %s", fallback["id"], error)
+        return {**fallback["result"], "errors": [
+            f"{state['id_prefix']}answering the graph failed, used the answer of thought {fallback['id']} instead: {error}"]}
+
+
 def solve_thought(state: AGoTState, node: dict, solved_before: list[dict]) -> dict:
     """
     C, then Eval or a nested graph, for ONE new thought. Returns the updated node (+ "errors").
@@ -128,8 +155,7 @@ def process_layer_node(state: AGoTState) -> dict:
 
     if state.get("final_node"):                                  # early exit, as in the paper
         final = next(node for node in state["nodes"] if node["id"] == state["final_node"])
-        answer = answer_graph_question(state["processor"], state["settings"], state["main_query"], state["graph_query"],
-                                       state["context"], state["background"], solved_before, final["thought"])
+        answer = answer_graph(state, solved_before, final["thought"])
         nodes = [dict(node, result=answer) if node["id"] == final["id"] else node for node in state["nodes"]]
         return {"nodes": nodes, "final_answer": answer, "ended_by": "final_thought", "errors": answer["errors"]}
 
@@ -151,8 +177,7 @@ def process_layer_node(state: AGoTState) -> dict:
 def final_answer_node(state: AGoTState) -> dict:
     """Φ: answer the graph's question from all its solved thoughts (the layer limit was reached)."""
     solved = [node for node in state["nodes"] if node.get("result") is not None]
-    answer = answer_graph_question(state["processor"], state["settings"], state["main_query"], state["graph_query"],
-                                   state["context"], state["background"], solved)
+    answer = answer_graph(state, solved)
     ended_by = "layer_limit" if state["new_nodes"] else "no_thoughts"
     return {"final_answer": answer, "ended_by": ended_by, "errors": answer["errors"]}
 

@@ -4,15 +4,16 @@ load_dotenv()
 import os
 
 from pathlib import Path
-from openai import APIConnectionError, InternalServerError, OpenAI, RateLimitError
+from openai import APIConnectionError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
 from typing import Optional, Union
 
 from pipelines.main.utils.read_agent_config import read_config
 from pipelines.main.utils.read_agent_schema import read_schema
 from pipelines.main.core.decorators.log_llm_call import log_process_call, log_stream_call
 from pipelines.main.core.exceptions.AgentExceptions import SchemaValidationError, AgentCallError, LLMOutputTruncatedError
-from pipelines.main.core.observability.usage_tracker import record_event, record_retry, record_usage
+from pipelines.main.core.observability.usage_tracker import record_event, record_retry, record_server_wait, record_usage
 
+import httpx
 import yaml
 import logging
 import json
@@ -70,6 +71,20 @@ REQUIRED_AGENT_KEYS = ["model_type", "role"]
 # (APITimeoutError is a subclass of APIConnectionError, so time-outs are included.)
 RETRYABLE_HTTP_ERRORS = (APIConnectionError, InternalServerError, RateLimitError)
 HTTP_BACKOFF_SECONDS = 1.0      # wait 1s, 2s, 4s, ... between HTTP retries
+
+# When the server cannot be reached at all (connection refused/reset), it is usually restarting
+# (docker-compose restarts vLLM after a crash; loading the model takes a minute or more). Instead of
+# using up the few HTTP retries in seconds, the agent waits until /v1/models answers again.
+SERVER_WAIT_SECONDS = float(os.getenv("LLM_SERVER_WAIT_SECONDS", "900"))
+SERVER_POLL_SECONDS = 10.0
+_server_wait_lock = threading.Lock()        # one thread polls; the agents running in parallel queue behind it
+
+# Context window: prompt tokens + max_tokens must fit in the server's max_model_len, or vLLM rejects
+# the request (HTTP 400) before generating anything. max_tokens is lowered to fit (see fit_max_tokens).
+CONTEXT_MARGIN_TOKENS = 64      # room for the chat template / special tokens
+MIN_COMPLETION_TOKENS = 256     # below this the prompt alone fills the window: send it and let vLLM reject it
+CHARS_PER_TOKEN_LOW = 2         # a pessimistic estimate; only when it says "tight" is the exact count asked for
+_context_windows: dict[str, int] = {}       # max_model_len per server URL, read once
 
 
 class LLMManager:
@@ -165,6 +180,106 @@ class LLMAgent:
     @last_finish_reason.setter
     def last_finish_reason(self, value):
         self._local_agent.finish_reason = value
+
+    @property
+    def last_max_tokens(self):
+        """max_tokens actually sent with the last request (lower than asked when the context window was full)."""
+        return getattr(self._local_agent, "max_tokens", None)
+
+    @last_max_tokens.setter
+    def last_max_tokens(self, value):
+        self._local_agent.max_tokens = value
+
+
+    # ---------------------------------------------------------
+    # Server availability
+    # ---------------------------------------------------------
+    def server_is_up(self) -> bool:
+        try:
+            self.client.with_options(timeout=5.0).models.list()
+            return True
+        except Exception:
+            return False
+
+
+    def wait_for_server(self) -> bool:
+        """
+        Block until the vLLM server answers again, at most SERVER_WAIT_SECONDS. Returns False if it never does.
+
+        Only one thread polls at a time: the other agents of the same question queue on the lock and find
+        the server up as soon as they get it. The wall-clock time spent waiting is recorded once
+        (usage["server_wait_s"]), so the experiment runner can take it out of the question's latency.
+        """
+        with _server_wait_lock:
+            if self.server_is_up():
+                return True
+            start = time.monotonic()
+            logger.warning(f"vLLM server at {self.agent_url} is not reachable; waiting up to {SERVER_WAIT_SECONDS:.0f}s for it to come back")
+            while time.monotonic() - start < SERVER_WAIT_SECONDS:
+                time.sleep(SERVER_POLL_SECONDS)
+                if self.server_is_up():
+                    waited = time.monotonic() - start
+                    record_server_wait(waited)
+                    logger.warning(f"vLLM server at {self.agent_url} is back after {waited:.0f}s")
+                    return True
+            record_server_wait(time.monotonic() - start)
+            logger.error(f"vLLM server at {self.agent_url} did not come back within {SERVER_WAIT_SECONDS:.0f}s")
+            return False
+
+
+    # ---------------------------------------------------------
+    # Context window
+    # ---------------------------------------------------------
+    def context_window(self) -> Optional[int]:
+        """max_model_len of the served model, read once per server from /v1/models (None if unknown)."""
+        if self.agent_url not in _context_windows:
+            try:
+                models = self.client.models.list().data
+                model = next((m for m in models if m.id == self.agent_model), models[0])
+                window = getattr(model, "max_model_len", None)
+            except Exception:
+                return None                                  # not cached: asked again next time
+            if not window:
+                return None
+            _context_windows[self.agent_url] = int(window)
+        return _context_windows[self.agent_url]
+
+
+    def count_prompt_tokens(self, messages: list[dict]) -> Optional[int]:
+        """Exact prompt length from vLLM's /tokenize endpoint (it applies the chat template). None on any error."""
+        base_url = self.agent_url.rstrip("/").removesuffix("/v1")
+        api_key = os.getenv("VLLM_API_KEY")
+        try:
+            response = httpx.post(f"{base_url}/tokenize", json={"model": self.agent_model, "messages": messages},
+                                  headers={"Authorization": f"Bearer {api_key}"} if api_key else None, timeout=10.0)
+            response.raise_for_status()
+            return int(response.json()["count"])
+        except Exception:
+            return None
+
+
+    def fit_max_tokens(self, messages: list[dict], max_tokens: int) -> int:
+        """
+        Lower max_tokens so that prompt + max_tokens fits in the context window.
+
+        A cheap, pessimistic estimate (2 characters per token) decides whether the request could be tight;
+        only then is the exact prompt length asked from the server, so normal requests cost nothing extra.
+        """
+        window = self.context_window()
+        if not window:
+            return max_tokens
+        estimate = sum(len(str(message.get("content") or "")) for message in messages) // CHARS_PER_TOKEN_LOW
+        if estimate + max_tokens + CONTEXT_MARGIN_TOKENS <= window:
+            return max_tokens
+        prompt_tokens = self.count_prompt_tokens(messages) or estimate
+        room = window - prompt_tokens - CONTEXT_MARGIN_TOKENS
+        if room >= max_tokens:
+            return max_tokens
+        if room < MIN_COMPLETION_TOKENS:
+            return max_tokens          # the prompt itself is too long: nothing to fix here, vLLM will reject it
+        logger.warning(f"Agent with role {self.agent_role}: prompt is {prompt_tokens} tokens, so max_tokens is lowered "
+                       f"from {max_tokens} to {room} to fit the {window}-token context window")
+        return room
 
 
     def format_msg_payload(self, user_prompt: str, error_throwback_msg: dict=None) -> list[dict[str, str]]:
@@ -264,12 +379,18 @@ class LLMAgent:
         Send one request to the vLLM server. If the server has a temporary problem (connection error,
         time-out, 5xx, 429), wait and send it again, up to `max_retries` times. Every retry is
         recorded with record_retry(role, "http").
+
+        When the server cannot be reached at all (not a time-out), it is probably restarting: wait for
+        it to come back (wait_for_server) before the retry, instead of failing the question in seconds.
         """
         for attempt in range(self.max_http_retries + 1):
             try:
                 return self.client.chat.completions.create(**request_kwargs)
             except RETRYABLE_HTTP_ERRORS as exep:
                 if attempt >= self.max_http_retries:
+                    raise
+                server_unreachable = isinstance(exep, APIConnectionError) and not isinstance(exep, APITimeoutError)
+                if server_unreachable and not self.wait_for_server():
                     raise
                 wait = HTTP_BACKOFF_SECONDS * 2 ** attempt
                 record_retry(self.agent_role, "http")
@@ -283,6 +404,8 @@ class LLMAgent:
         """Send one chat completion request and return the full response object (e.g. to read logprobs)."""
         msg_payload = self.format_msg_payload(user_prompt, error_throwback_msg)
         request_kwargs = self.build_request_kwargs(msg_payload, extra_args, structured=structured)
+        request_kwargs['max_tokens'] = self.fit_max_tokens(msg_payload, request_kwargs['max_tokens'])
+        self.last_max_tokens = request_kwargs['max_tokens']
 
         try:
             response = self.send_request(request_kwargs)
@@ -339,7 +462,9 @@ class LLMAgent:
             if self.last_finish_reason == "length":
                 last_error = LLMOutputTruncatedError(f"Output is cut is {len(llm_output)} characters with max_tokens parameter set to {token_budget}", partial_output=llm_output)
 
-                if truncation_attempt >= truncation_limit or token_budget >= token_ceiling:
+                # No room left: more retries cannot help once the context window, not max_tokens, was the limit.
+                window_full = self.last_max_tokens is not None and self.last_max_tokens < token_budget
+                if truncation_attempt >= truncation_limit or token_budget >= token_ceiling or window_full:
                     break
 
                 truncation_attempt += 1

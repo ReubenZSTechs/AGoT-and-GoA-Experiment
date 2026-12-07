@@ -124,11 +124,27 @@ def select_node(state: ToTState) -> dict:
 
 @log_node("tot.final_answer")
 def final_answer_node(state: ToTState) -> dict:
-    """The processor answers the original question from the best path (the first kept state)."""
+    """
+    The processor answers the original question from the best path (the first kept state).
+
+    If that last processor run fails, the answer of the deepest solved thought on the best path is used
+    instead (reported in `errors`, so it counts as a fallback). With no solved thought there is nothing
+    to fall back on, and the error is raised.
+    """
     best = state["frontier"][0] if state["frontier"] else None
     path = path_of(state["nodes"], best)
-    answer = answer_from_path(state["processor"], state["settings"], state["query"], state["context"], path)
-    return {"final_answer": answer, "best_path": [node["id"] for node in path], "errors": answer["errors"]}
+    best_path = [node["id"] for node in path]
+    try:
+        answer = answer_from_path(state["processor"], state["settings"], state["query"], state["context"], path)
+    except Exception as error:
+        solved = [node for node in path if node["result"] is not None]
+        if not solved:
+            raise
+        fallback = solved[-1]
+        logger.warning("ToT final answer failed, using the answer of %s: %s", fallback["id"], error)
+        answer = {**fallback["result"], "errors": [
+            f"answering from the best path failed, used the answer of its deepest thought {fallback['id']} instead: {error}"]}
+    return {"final_answer": answer, "best_path": best_path, "errors": answer["errors"]}
 
 
 # =========================================================

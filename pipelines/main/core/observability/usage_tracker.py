@@ -20,6 +20,10 @@ Besides tokens, it counts every RETRY (an extra attempt made because something w
 and two events: `truncated_calls` (calls that stopped at max_tokens) and `failed_calls` (calls that raised).
 These feed the "first-try success rate" metric (experiments/evaluation/metrics.py).
 
+`server_wait_s` is the wall-clock time spent waiting for an unreachable vLLM server to come back
+(LLMAgent.wait_for_server). It is not the method's own time, so the experiment runner subtracts it
+from the question's latency.
+
 The agents of one pipeline run in a ThreadPoolExecutor, so the tracker is a process-wide
 object guarded by a lock (not a context variable, which worker threads would not inherit).
 This means only ONE question should be tracked at a time, which is how the experiments run
@@ -47,6 +51,7 @@ class UsageTotals:
     retries: dict = field(default_factory=lambda: {kind: 0 for kind in RETRY_KINDS})
     truncated_calls: int = 0
     failed_calls: int = 0
+    server_wait_s: float = 0.0
 
     @property
     def total_tokens(self) -> int:
@@ -79,6 +84,7 @@ class UsageTotals:
             "retries": dict(self.retries),
             "truncated_calls": self.truncated_calls,
             "failed_calls": self.failed_calls,
+            "server_wait_s": round(self.server_wait_s, 3),
             "by_role": {role: dict(values) for role, values in self.by_role.items()},
         }
 
@@ -110,6 +116,13 @@ def record_event(role: str, event: str) -> None:
     with _lock:
         for totals in _active:
             totals.add_event(event)
+
+
+def record_server_wait(seconds: float) -> None:
+    """Called once per outage by the agent that waited for the server (the others waited in the same window)."""
+    with _lock:
+        for totals in _active:
+            totals.server_wait_s += seconds
 
 
 @contextmanager

@@ -101,6 +101,9 @@ level 2:   ┌──┼──┐       ┌──┼──┐
          D2N1 N2 N3    D2N4 N5 N6       keep the best 2  ──►  final answer from the best path
 ```
 
+If the final processor run fails, the answer of the deepest solved thought on the best path is used instead.
+This is reported in `errors`, so it counts as a fallback. With no solved thought, the question fails.
+
 ### AGoT (`AGoT/`; Pandey et al., 2025, arXiv 2502.05078)
 
 AGoT grows a **directed acyclic graph** of thoughts layer by layer. A thought that is too complex for one step gets
@@ -138,6 +141,9 @@ Implementation choices where the paper is silent:
 - The complexity checker does not see the evidence text, which can be 40K characters. It does see the question
   and the graph.
 - The thoughts of one layer are processed in parallel. The paper runs "asynchronously wherever possible".
+- If answering a graph's question fails (Eval(t_final) or Eval(Φ(G))), the answer of one of its solved thoughts is
+  used instead (`fallback_thought`), and this is reported in `errors`. With no solved thought, the error is raised:
+  at the top level the question fails, and in a nested graph the complex thought is left without a result.
 
 ## Output shape
 

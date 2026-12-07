@@ -11,7 +11,8 @@ loop (`experiments/evaluation/runner.py`) and the same metrics (`experiments/eva
 |---|---|
 | `method`, `dataset`, `id`, `gold`, `prediction`, `confidence` | what was asked, expected and answered |
 | `scores` | `score` (primary, 0–1) + dataset extras (`f1`, `parsed`, `letter_acc`, …), see [datasets.md](datasets.md#scoring) |
-| `latency`, `timings` | wall-clock seconds for the question, and per pipeline stage |
+| `latency`, `timings` | wall-clock seconds for the question (minus `server_wait_s`), and per pipeline stage |
+| `server_wait_s` | seconds spent waiting for an unreachable vLLM server to come back (see below); not counted in `latency` |
 | `usage` | `calls`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `retries` (by kind), `truncated_calls`, `failed_calls`, `by_role` |
 | `server` | vLLM metrics of this question (below), or `null` when `/metrics` could not be read |
 | `errors`, `failed` | non-fatal warnings (fallbacks); `failed` = the method crashed (scored 0) |
@@ -80,9 +81,14 @@ Where the retries come from:
 | Kind | Counted in | When |
 |---|---|---|
 | `json_repair` | `LLMAgent.generate_llm_response` | the output was not valid JSON and the model is asked again |
-| `truncation` | `LLMAgent.generate_llm_response` | the output hit `max_tokens` and is requested again with ×1.6 tokens |
-| `http` | `LLMAgent.send_request` | connection error, time-out, 5xx or 429. The OpenAI client's own silent retries are switched off (`max_retries=0`), and the YAML `max_retries` is applied by this counted loop (backoff 1 s, 2 s, 4 s, …) |
+| `truncation` | `LLMAgent.generate_llm_response` | the output hit `max_tokens` and is requested again with ×1.6 tokens (not when the context window was already full) |
+| `http` | `LLMAgent.send_request` | connection error, time-out, 5xx or 429. The OpenAI client's own silent retries are switched off (`max_retries=0`), and the YAML `max_retries` is applied by this counted loop (backoff 1 s, 2 s, 4 s, …). When the server cannot be reached at all (not a time-out), the agent first waits for `/v1/models` to answer again |
 | `scoring` | GoA `edge_sampling_service.request_scores` | a scoring reply was cut off or not valid JSON |
+
+Two infrastructure problems are handled so they do not count against a method:
+
+- **Server restart.** docker-compose restarts vLLM after a crash, and loading the model takes a minute or more. On a connection error the agent polls `/v1/models` every 10 s, for up to `LLM_SERVER_WAIT_SECONDS` (default 900 s), then retries. Only one agent polls; the others wait behind it. The wait is stored as `server_wait_s` and taken out of the question's `latency`.
+- **Context window.** vLLM rejects a request whose prompt + `max_tokens` exceeds `max_model_len` (32,768). Before each request `LLMAgent.fit_max_tokens` lowers `max_tokens` to fit. A pessimistic estimate (2 characters per token) decides whether the request could be tight; only then is the exact length asked from vLLM's `/tokenize`. A prompt that alone fills the window is still sent and fails: that input is too long for the model.
 
 ### Calibration
 

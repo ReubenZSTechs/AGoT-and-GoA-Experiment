@@ -259,13 +259,17 @@ def evaluate_item(experiment: Experiment, method: str, example: benchmark.Exampl
     try:
         result = experiment.run_method(method, example, args)
         prediction = result["final_answer"].get("final_answer", "")
+        # Time spent waiting for a restarting vLLM server is not the method's latency.
+        server_wait = float((result.get("usage") or {}).get("server_wait_s") or 0.0)
+        latency = result.get("latency", round(perf_counter() - start, 3))
         record.update({
             "scheme": result.get("scheme"),
             "processor": result.get("processor"),
             "prediction": prediction,
             "confidence": result["final_answer"].get("confidence"),
             "scores": score(example.dataset, prediction, example.gold),
-            "latency": result.get("latency", round(perf_counter() - start, 3)),
+            "latency": round(max(latency - server_wait, 0.0), 3),
+            "server_wait_s": server_wait,
             "timings": result.get("timings", {}),
             "usage": result.get("usage", {}),
             "errors": result.get("errors", []),
